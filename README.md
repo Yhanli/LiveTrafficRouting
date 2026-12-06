@@ -33,6 +33,7 @@ Background and design: [docs/research.md](docs/research.md) (how the game works,
     In memory only, cleared on load, and the UI says so everywhere.
   - Statistics: how people travel (car share, walking, cycling, public transport, waiting for a route), vehicles the
     game removes when stuck and where, forecast and re-route details, traffic news, Copy summary.
+  - **Cargo report** (`CargoReportSystem`, statistics only, changes no routing): per cargo station and game hour, trucks heading there and their share, trip time, trucks queued at the gate, waiting trips and time closed to exports (the game's 10-trip limit), vehicles busy, how full, learned sell cost. Written to `ModsData/LiveTrafficRouting/cargo.csv` and the log. Groundwork for balancing cargo stations (see `docs/research.md` section 10).
   - **Bottleneck finder** (`BottleneckSystem`, `LaneDiagnosis`, statistics panel only, changes no routing). Follows each queued car's chain of stopped cars (`Blocker`) to the head of its queue; the head's
   blocker type and lane give the cause (traffic lights, oncoming traffic, cars crossing their path, give way/stop, busy
   junction, lanes merge or road narrows, cars merging onto a highway, cars entering, parking, buses or service vehicles
@@ -54,8 +55,8 @@ Background and design: [docs/research.md](docs/research.md) (how the game works,
 |---|---|
 | Off (game default) | The game's normal behaviour. |
 | Relaxed | A light touch: drivers avoid the worst jams and stay on main roads. Fewer jam warnings, little else changes. |
-| Balanced (default) | Drivers react quickly; 3 in 4 re-route mid-trip. Tested: queues -28%, speed +3%, jam warnings -87%, local streets +10%. |
-| Eager | Strongest: a jammed road is treated almost as closed, every driver re-routes. Tested: queues -38%, speed +6%, but local streets +33%. |
+| Balanced | Drivers react quickly; 3 in 4 re-route mid-trip. Tested on game 1.7: queues -10%, jam warnings -26%, speed +17%, local streets 28% -> 34% of traffic. |
+| Eager (default from 1.3) | Strongest: a jammed road is treated almost as closed, every driver re-routes. Tested on game 1.7: queues -42%, jam warnings -70%, speed +51%, but local streets 28% -> 39% of traffic. |
 | Custom | Your own mix. Chosen automatically when you change a slider. |
 | Auto | Tunes itself to the city: alternates game hours between its current values and one small step, keeps a step only when queues clearly drop without more local-street traffic. Sliders are not used. Learned values per city in `ModsData/LiveTrafficRouting/auto-tuning.txt`. |
 
@@ -77,6 +78,16 @@ If you were on a preset whose values changed in an update, the new values are ap
 presets: the old Balanced is now Relaxed, the tested Eager is now Balanced, and Eager is the strongest tested setup.)
 
 **For traffic geeks** (both off by default):
+- **Keep cargo stations open** (v1.3, on by default): a cargo station keeps at most 7 waiting truck trips, under the
+  game's limit of 10 for closing to exports; extra storage-transfer trips are cancelled and their goods go back into
+  stock up to the level where the station sends goods out again (the rest is dropped).
+- **Share trucks between cargo stations** (v1.3, on by default): each station's expected wait for a truck sent now is
+  added to its cost in the export choice, so factories pick the shortest drive plus wait. Saves are not changed.
+- Tested on game 1.7 (39-41 paired game hours vs the mod off, both cargo options on; see `docs/decisions.md`): city
+  truck trips 154 -> 130 min (Balanced) / 122 min (Eager); the busiest station's access-road queue less than half of
+  Eager alone.
+- Live routing does not fix bottlenecks: it spreads traffic over the roads you have. Use the statistics panel's
+  bottleneck finder (Causes tab) to see where queues start and what to change.
 - **Statistics panel**: shows the Live Traffic icon and panel and records statistics (below). Off = nothing is recorded.
 - **Don't pause for milestone popups while recording** (on by default, shown with the panel on): milestone and
   signature building popups pause the game and would stop a test run. This turns off the game's own "blocking

@@ -243,6 +243,66 @@ What we concluded from them is in `decisions.md` ("Measurement", "How we test").
 - **Lanes in a road piece:** `Game.Net.SubLane` of the edge; a road piece's `Curve.m_Length` is its length.
 - **The game rewrites every log file on start**; nothing keeps the previous one unless the mod copies it.
 
+## 10. How a cargo truck picks a cargo station (Cargo report, 2026-12-02)
+
+From `Game.Simulation/ResourceExporterSystem.cs` and `ResourcePathfindSetup.cs` (1.6.4). Not yet checked in game; the
+Cargo report (`CargoReportSystem`) measures it.
+
+- An exporter plans one route with `SetupTargetType.ResourceExport`; every storage that takes the resource is a
+  target, and the cheapest route cost + target cost wins. Weights: time **0.01**, money = transport cost of the load
+  (`PathfindWeights(0.01, 0.01, transportCost, 0.01)`), so the time cost (where `FlowOffset` and our live signal act)
+  may have little say next to the target cost below (to be measured).
+- Target cost = `-2000 x free share + learned sell cost x amount x 0.01`. The free share is only computed for storages
+  with a `PropertyRenter`; others keep 0.01. **Cargo stations rent themselves** (`CargoTransportStationInitializeSystem`
+  sets `PropertyRenter.m_Property` to the station; confirmed in game 2026-12-02: 8 of 8 stations). They are not
+  spawnable, so the limit is used as is (level 1, lot 1x1): fullness **does** count, worth up to 2000 between empty and
+  full. Free share is per resource: (limit - stored of that resource) / limit.
+- **The station's target cost is clamped at 0** (`math.max(0f, -2000 x free + sell term)`): measured 2026-12-02 the
+  fullness term is -935 to -1630 and the sell term 8 to 22, so every open station with free space costs 0 and the
+  export choice is decided by the route cost alone (route + target totals seen: 33 to 78). Fullness and the learned
+  sell cost only matter once a station is nearly full. A sell-cost penalty must first outweigh 2000 x free share.
+- The "all vehicles busy" penalty in the export job is multiplied by a local that is always 0: it never applies.
+- A cargo station stops being a target at **10 waiting trips** (`TripNeeded`, `kCargoStationMaxTripNeededQueue`) and
+  comes back at 9: an on/off switch, not a gradual cost. Stations whose transport stops are inactive are skipped.
+- The learned sell cost moves halfway to each delivery's transport cost, which is computed from **distance**
+  (`item.m_Distance`), not trip time: a jammed trip teaches the same as a free one.
+- Station <-> station / outside transfers (`SetupStorageTransferJob`) add `0.0001` per pending request (negligible)
+  and a vehicle penalty only when every vehicle is out.
+
+### Why cargo stations close (2026-12-02)
+
+- A station is skipped by exporters (and by storage transfers into it) while its `TripNeeded` queue has 10+ trips.
+- Road legs of storage transfers fill that queue: `CarStorageTransferRequestSystem` (every 16 frames) turns an outgoing
+  road transfer request into one truckload trip (`min(max truck capacity, amount, stock)`) per update and takes the
+  goods out of storage at once, whether or not a truck is free. A big transfer becomes hundreds of trips quickly.
+- `TripNeededSystem` sends one trip per update only while the station has a free truck (16 at a cargo train station,
+  24 at the harbour, 8 at airports, times efficiency). With round trips of 4-9 game hours (long access roads, jams)
+  a station sends ~2-4 trucks per game hour, so a backlog of 2,500 takes hundreds of game hours: it stays closed.
+- Seen 2026-12-02: closed stations' backlogs were almost all transfers (e.g. 1946,278: ~2,500); their own trucks'
+  round trips 230-550 min.
+
+### Can a station's queued truck-transfer trips be trimmed safely? (2026-12-02: yes)
+
+- **Who starts transfers** (`StorageCompanySystem.ProcessStorage`, per resource, after a cooldown of 400 frames plus
+  the prefab's transport interval): a cargo station sends 30,000 when it holds more than min(80% of its per-resource
+  limit, 200,000) and pulls when below min(50%, 100,000) if a connected route exists. Warehouses do the same with
+  their own amounts. `StorageTransferSystem` finds the partner and splits the path into legs; each road leg becomes an
+  outgoing `StorageTransferRequest` (Car flag) at the leg's source and an Incoming one at its end.
+- **Requests are reconciled on both sides every update:** an Incoming request is cut to (the sender's open outgoing
+  requests to it + the sender's trucks already heading to it); an outgoing one to the partner's Incoming amount.
+  **Trips already queued (`TripNeeded`) are not counted:** once `CarStorageTransferRequestSystem` has turned a request
+  into trips (taking the goods out of storage), the partner stops expecting them until a truck is on the road.
+- **Who reads a station's `TripNeeded`:** only the converter (adds), `TripNeededSystem` (dispatches the first one when a
+  truck is free; **clears the whole queue when the station has no usable trucks**), `StorageCompanySystem` (clears it
+  when the building is set inactive) and the 10-trip checks in `ResourcePathfindSetup`. The two game clears drop the
+  goods.
+- So removing queued StorageTransfer trips beyond a cap and **putting their goods back in the station's stock** keeps
+  every count consistent (better than the game's own clears, which lose the goods). The converter does not recreate
+  them: the request amount was already reduced when they were queued. Other trip purposes (Exporting etc.) left alone.
+- Expected side effects: fewer goods moved by truck from overloaded stations (they stay in its stock; the partner asks
+  again later or elsewhere); the station's stock and fullness rise (exporters skip a station without room for their
+  load); a reopened station attracts exports again, so its gate gets busier (that is the point: shared load).
+
 ## Key files (decompiled)
 
 | What | File |

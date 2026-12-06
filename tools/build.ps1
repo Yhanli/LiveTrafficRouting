@@ -15,6 +15,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# npm prints update notices on stderr; with 'Stop' Windows PowerShell turns that into a failure (2026-12-05).
+$env:NPM_CONFIG_UPDATE_NOTIFIER = 'false'
 $repo = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repo 'LiveTrafficRouting\LiveTrafficRouting.csproj'
 

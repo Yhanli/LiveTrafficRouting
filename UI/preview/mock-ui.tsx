@@ -1,8 +1,8 @@
 // Browser preview only: simple stand-ins for the game's "cs2/ui" components.
-import { ReactNode, useState } from "react";
+import { CSSProperties, ReactNode, useState } from "react";
 
-export const Panel = ({ header, className, onClose, children }: { header: ReactNode; className?: string; onClose?: () => void; children?: ReactNode }) => (
-    <div className={`preview-panel ${className ?? ""}`}>
+export const Panel = ({ header, className, style, onClose, children }: { header: ReactNode; className?: string; style?: CSSProperties; onClose?: () => void; children?: ReactNode }) => (
+    <div className={`preview-panel ${className ?? ""}`} style={style}>
         <div className="preview-panel-header">
             <div>{header}</div>
             <div className="preview-close" onClick={onClose}>{"x"}</div>

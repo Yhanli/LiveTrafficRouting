@@ -27,6 +27,7 @@ module.exports = {
     alias: {
       "cs2/api": path.resolve(__dirname, "preview", "mock-api.ts"),
       "cs2/ui": path.resolve(__dirname, "preview", "mock-ui.tsx"),
+      "cs2/modding": path.resolve(__dirname, "preview", "mock-modding.tsx"),
       "mod.json": path.resolve(__dirname, "mod.json"),
     },
   },

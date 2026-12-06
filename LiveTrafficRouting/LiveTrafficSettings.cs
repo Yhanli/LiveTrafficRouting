@@ -85,6 +85,8 @@ namespace LiveTrafficRouting
         private Tuning m_Tuning;
         private bool m_LogStatistics;
         private bool m_ShowStatistics;
+        private bool m_CargoTripLimit;
+        private bool m_CargoShareTrucks;
         private bool m_KeepRunningOnPopups;
         private KeepStatistics m_KeepStatisticsFor;
         // The last preset picked in the dropdown, also while loading. Used to re-apply a preset whose values
@@ -188,6 +190,34 @@ namespace LiveTrafficRouting
             set => SetSlider(ref m_Tuning.RerouteThreshold, value);
         }
 
+        // Cargo trip limit (CargoTripLimitSystem): keep cargo stations' own truck-trip queues under the game's
+        // "closed to exports" limit. On by default (2026-12-06); only works while the mod is on.
+        [SettingsUISection(GeneralSection, TrafficGroup)]
+        public bool CargoTripLimit
+        {
+            get => m_CargoTripLimit;
+            set
+            {
+                if (m_CargoTripLimit == value) return;
+                m_CargoTripLimit = value;
+                Save();
+            }
+        }
+
+        // Gradual truck sharing between cargo stations (CargoSharingSystem). On by default (2026-12-06, with the trip limit); only works while the mod is on.
+        // (An older on/off "Spread trucks over cargo stations" option made things worse and was removed, 2026-12-02.)
+        [SettingsUISection(GeneralSection, TrafficGroup)]
+        public bool CargoShareTrucks
+        {
+            get => m_CargoShareTrucks;
+            set
+            {
+                if (m_CargoShareTrucks == value) return;
+                m_CargoShareTrucks = value;
+                Save();
+            }
+        }
+
         [SettingsUISection(GeneralSection, DebugGroup)]
         public bool ShowStatistics
         {
@@ -196,6 +226,36 @@ namespace LiveTrafficRouting
             {
                 if (m_ShowStatistics == value) return;
                 m_ShowStatistics = value;
+                Save();
+            }
+        }
+
+        // Statistics panel placement, set from the panel itself (not shown in Options). Pinned: Esc doesn't close it.
+        // Position in screen pixels of the panel's top-left corner; "" = the default spot under the top-left buttons.
+        private bool m_PanelPinned;
+        private string m_PanelPosition = "";
+
+        [SettingsUIHidden]
+        public bool PanelPinned
+        {
+            get => m_PanelPinned;
+            set
+            {
+                if (m_PanelPinned == value) return;
+                m_PanelPinned = value;
+                Save();
+            }
+        }
+
+        [SettingsUIHidden]
+        public string PanelPosition
+        {
+            get => m_PanelPosition;
+            set
+            {
+                value = value ?? "";
+                if (m_PanelPosition == value) return;
+                m_PanelPosition = value;
                 Save();
             }
         }
@@ -286,8 +346,9 @@ namespace LiveTrafficRouting
         {
             if (m_Awareness == TrafficAwareness.Off) return "Native (mod off)";
             // Auto changes its values every game hour: it is one run, the hour's values go in their own column.
-            if (IsAuto) return "Auto (self-tuning)";
-            return Describe(m_Awareness.ToString(), m_Tuning);
+            string cargo = (m_CargoTripLimit ? " + cargo trip limit" : "") + (m_CargoShareTrucks ? " + truck sharing" : "");
+            if (IsAuto) return "Auto (self-tuning)" + cargo;
+            return Describe(m_Awareness.ToString(), m_Tuning) + cargo;
         }
 
         internal static string Describe(string name, Tuning t)
@@ -341,13 +402,15 @@ namespace LiveTrafficRouting
         public override void SetDefaults()
         {
             m_IsLoadingDefaults = true;
-            m_Awareness = TrafficAwareness.Balanced;
-            m_Tuning = kBalanced;
+            m_Awareness = TrafficAwareness.Eager;
+            m_Tuning = kEager;
             m_LogStatistics = false;
             m_ShowStatistics = false;
+            m_CargoTripLimit = true;
+            m_CargoShareTrucks = true;
             m_KeepRunningOnPopups = true;
             m_KeepStatisticsFor = KeepStatistics.OneYear;
-            m_PickedAwareness = TrafficAwareness.Balanced;
+            m_PickedAwareness = TrafficAwareness.Eager;
             m_IsLoadingDefaults = false;
         }
 
