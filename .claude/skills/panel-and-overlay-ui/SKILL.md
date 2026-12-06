@@ -48,6 +48,20 @@ user corrects something new, add it here.
   the preview shows them. The real check is in game.
 - Run `npx tsc --noEmit -p .` in `UI/` as well as `npm run build`: the build does not fail on type errors.
 
+## Panel placement and Esc (2026-12-02, user request)
+
+- The player can **drag the panel by its title**; double-click the title puts it back. The position is saved in the
+  hidden setting `PanelPosition` ("x|y" px, "" = default under the top-left buttons). We use our own drag, not the
+  game's `draggable` Panel: that one positions by a fraction of the free space, so the panel moves whenever its height
+  changes (tabs, rows).
+- **Esc closes the panel and clears what it shows on the map** (selected bottleneck / link overlay, roadworks tool),
+  like the game's own panels. **Pin** (button in the title, hidden setting `PanelPinned`) keeps the panel open on Esc;
+  Esc then only clears the map selection, and passes to the game when there is nothing to clear.
+- Esc comes from the game's `InputActionConsumer` (`getModule("game-ui/common/input-events/input-action-consumer.tsx",
+  ...)`) with `ignoreFocusState` and actions "Back" + "Close": it works without keyboard focus and takes the key before
+  the pause menu. If a game update moves that module the panel simply ignores Esc. The preview mocks it
+  (`preview/mock-modding.tsx`, Esc key).
+
 ## Map overlay (BottleneckOverlaySystem)
 
 - Lines are smooth lane curves with rounded caps, never chains of straight segments. Turns are drawn along the

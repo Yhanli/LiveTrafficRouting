@@ -7,8 +7,25 @@ Cities: Skylines II **code mod**, published on Paradox Mods as **ModId 168683** 
 
 This section, the project skills and `docs/decisions.md` carry what we agreed, so the user doesn't have to repeat it.
 When the user corrects or prefers something new that will matter again, add it here or to the right skill in the
-same turn, briefly.
+same turn, briefly, and say in the reply where it was recorded. Don't wait to be asked: the user should never have to
+repeat a correction, in this session or the next.
 
+- **Measure broadly in one pass** (2026-12-02): each test round costs the user real game time, so new logging or a
+  new report captures everything the next decisions could need at once, not one column per round. Before building
+  one, list the questions it must answer and the inputs of the game formula involved, and capture: an id and a map
+  position for every entity row (names repeat), breakdowns by type / purpose, the inputs the game's own choice reads,
+  planned vs actual values, and both sides of a flow (incoming and outgoing). Twice we had to ask for another run
+  because a column was missing.
+- **A game run is the user's time (2026-12-02):** a game day is ~30 real minutes plus a restart. Before asking for any
+  run or deploy: (1) plan the whole test sequence up front and say how many runs, how long, which settings, and why each
+  is needed; ask "can an existing or already-planned run answer this?" (Native is the baseline for anything about how
+  the game itself behaves); (2) desk-check that every new metric can actually catch its data: read the game system's
+  update interval and how long the component lives (a 256-frame sampler missed path results that live 16 frames, and
+  the run was wasted); (3) batch all pending code changes into one deploy; (4) never ask for an extra run to fix my own
+  oversight without saying so plainly. The user had to point out each of these.
+
+- **Replies are executive summaries (2026-12-06):** a few lines with the finding, then the decision the user must make
+  with only the context needed for it. No long reports or tables unless asked; details go in `docs/decisions.md`.
 - **Project skills** (`.claude/skills/`): `panel-and-overlay-ui` before changing panel text, layout, colours or the map
   overlay; `review-test-session` before analysing logs / CSVs or planning a test. Extend them as we learn.
 - **The loop:** the user tests in game and sends screenshots. While the game runs, only compile to a scratch folder
@@ -42,6 +59,8 @@ same turn, briefly.
   the head of a queue chain.
 - The route planner also chooses the travel mode (car / transit / walk), so car-lane costs change how people travel.
 - Waiting at a stop is `ResidentFlags.WaitingTransport`; the game rewrites log files on start (the mod keeps -prev).
+- **Entity ids change between loads** (same save, same building: cargo station 232411:1 one load, 232412:1 the next).
+  Within one run an id is fine; to match places across runs use the map position (X/Z) or the name + position.
 - More in `docs/research.md` sections 8-9.
 
 ## Change checklist
@@ -75,6 +94,11 @@ same turn, briefly.
   A row of items side by side needs `display: flex` in its class, not only `flex-direction: row` (chips and the
   map legend stacked one per line in game without it; the browser preview does not hide this any more).
   C# side: `TrafficUISystem` (bindings group `liveTrafficRouting`: `current`, `history`, `averages`, JSON strings).
+- Run diagnostics (statistics panel on): `RunDiagnosticsSystem` writes a fingerprint per run to `runs.csv` (and warns
+  when a run differs from the city's previous one) and one row per game hour to `diagnostics.csv` (finished trips,
+  vehicle mix, accidents, failed routes by reason, personal cars and travelling people by origin (driver's household:
+  resident / arriving / moving away / commuter / tourist), city / leisure statistics, warehouses). Not in the panel.
+  Columns are built by name in `FinishHour`: a new column renames the old file to `diagnostics-<time>.old.csv`.
 - Statistics (only while the "Statistics panel" setting is on): `TrafficReportSystem` samples every 1024 frames and
   records one `TrafficCapture` per game hour, tagged with a run (new run on load, delete, or any settings change;
   the partial hour is dropped), saved to `ModsData/LiveTrafficRouting/captures.csv`. The CSV is read by header name
@@ -99,9 +123,21 @@ same turn, briefly.
 
 ## Decompiled game code
 
-- `..\_decompiled\Game-1.6.4f1\` is Game.dll decompiled with `ilspycmd` (installed as a dotnet global tool, v9.1, which works with the .NET 8 SDK).
+- `..\_decompiled\Game-1.7.0f1\` (current game, 2026-12-03; `Game-1.6.4f1` kept for diffs) is Game.dll decompiled with `ilspycmd` (installed as a dotnet global tool, v9.1, which works with the .NET 8 SDK).
   Reference only: **never copy large chunks into this repo, never commit or publish it.**
-- After a game update, decompile again into a new versioned folder and diff `TrafficFlowSystem`, `PathUtils`, `CarNavigationSystem` and `PathfindQueueSystem`.
+- After a game update, decompile again into a new versioned folder (`ilspycmd -p -o <dir> -r <Managed> Game.dll`) and
+  diff `TrafficFlowSystem`, `PathUtils`, `PathfindJobs`, `CarNavigationSystem`, `PathfindQueueSystem` and the cargo
+  systems (`ResourcePathfindSetup`, `ResourceExporterSystem`, `StorageTransferSystem`, `StorageCompanySystem`,
+  `CarStorageTransferRequestSystem`, `TripNeededSystem`).
+- **After every game update, rebuild and redeploy even if nothing changed in our code:** Burst compiles the game's
+  struct layouts into the mod's native code. 1.7.0 added a field to `PathInformation`; a build from 1.6.4 would read
+  wrong memory in the cargo report / choice jobs. Check which game types our jobs read changed fields (script in
+  `docs/decisions.md` "Game update 1.7.0"), and tell the user whether the *published* version is affected.
+- **Assess a game update seriously (user, 2026-12-05):** read the official release notes too, not only the code diffs
+  of the systems we already use. Then diff every changed system that decides *whether, where and how* people and
+  goods travel (citizen behaviour, destination search, mode choice, demand, transport lines, parking), not only route
+  cost. Say what each change does to our results and whether the Native baseline must be recorded again. For 1.7.0
+  the list above missed the leisure rework, which moves leisure destinations with route cost.
 
 ## Build and test
 
@@ -114,6 +150,9 @@ same turn, briefly.
 - Line endings: git has `core.autocrlf=true`, so working files can be CRLF or LF; scripted find/replace must handle both
   (normalise to `\n`, edit, write back the original style).
 - `dotnet` is not on PATH; use `C:\Program Files\dotnet\dotnet.exe` (the build script does).
+- **A Burst error hangs the build** instead of failing it (the toolchain's Burst step never exits; seen 2026-12-02). Run
+  builds with `timeout 240`, `-nodeReuse:false` and output to a file, then grep it for `BC1`/`error`. In Burst jobs,
+  don't call `GetHashCode()` on an enum (e.g. `Resource`): cast to its integer type first.
 - No automated tests. Verification happens in game: logs at `...\Cities Skylines II\Logs\LiveTrafficRouting.log`
   (overwritten on each game start; the mod copies the previous one to `LiveTrafficRouting-prev.log` first).
 - Bicycles are `PersonalCar` entities with a `Bicycle` tag (`PersonalCarAISystem` drives them): exclude `Bicycle` in
