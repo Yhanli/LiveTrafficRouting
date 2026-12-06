@@ -8,7 +8,7 @@ namespace LiveTrafficRouting
     public class Mod : IMod
     {
         /// <summary>Keep equal to ModVersion in Properties/PublishConfiguration.xml (tools\check.ps1 checks it).</summary>
-        internal const string Version = "1.2.0";
+        internal const string Version = "1.3.0";
 
         internal static LiveTrafficSettings Settings { get; private set; }
 
@@ -37,6 +37,21 @@ namespace LiveTrafficRouting
             updateSystem.UpdateAt<TrafficReportSystem>(SystemUpdatePhase.GameSimulation);
             // Bottleneck finder: statistics panel only, changes no routing.
             updateSystem.UpdateAt<BottleneckSystem>(SystemUpdatePhase.GameSimulation);
+            // Cargo report: trucks, queues and load per cargo station (statistics only, changes no routing).
+            updateSystem.UpdateAt<CargoReportSystem>(SystemUpdatePhase.GameSimulation);
+            // Its helper: export and storage-transfer route choices, which the game keeps only until its own systems read them (checked every frame).
+            updateSystem.UpdateAt<CargoChoiceSystem>(SystemUpdatePhase.GameSimulation);
+            // Run diagnostics: run fingerprint, finished trips, vehicle mix, city / leisure / company numbers per game hour
+            // (statistics only, changes nothing).
+            updateSystem.UpdateAt<RunDiagnosticsSystem>(SystemUpdatePhase.GameSimulation);
+            // Truck sharing (option): a gradual extra cost for cargo stations with more export trucks on their way than their
+            // share. Its pre-save step puts the game's own values back, so saves never hold them.
+            updateSystem.UpdateAt<CargoSharingSystem>(SystemUpdatePhase.GameSimulation);
+            // Cargo trip limit (option): keeps cargo stations' own truck-trip queues under the game's closing limit.
+            updateSystem.UpdateAt<CargoTripLimitSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateBefore<Game.Serialization.PreSerialize<CargoSharingSystem>>(SystemUpdatePhase.Serialize);
+            // Station queue price (option): slows the lanes inside a busy cargo station in route costs, for every truck kind.
+            // Reads truck sharing's queue measurement; its pre-save step puts the lanes' own values back.
             // Cars per hour through the turns of the bottleneck junctions (lanes chosen by BottleneckSystem).
             updateSystem.UpdateAt<TurnFlowSystem>(SystemUpdatePhase.GameSimulation);
             // Vehicles the game removes (stuck, failed route, trip done): Modification1 runs every frame and sees each

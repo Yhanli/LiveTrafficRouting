@@ -1,5 +1,6 @@
-import { ReactNode, useMemo, useState } from "react";
+import { MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
+import { getModule } from "cs2/modding";
 import { FloatingButton, Panel, Tooltip } from "cs2/ui";
 import styles from "./LiveTrafficPanel.module.scss";
 
@@ -18,6 +19,8 @@ const roadworksMode$ = bindValue<number>(GROUP, "roadworksMode", 1);
 const modActive$ = bindValue<boolean>(GROUP, "modActive", true);
 const bottlenecks$ = bindValue<string>(GROUP, "bottlenecks", '{"time":"","rows":[],"links":[]}');
 const overlayShown$ = bindValue<string>(GROUP, "overlayShown", "");
+const panelPinned$ = bindValue<boolean>(GROUP, "panelPinned", false);
+const panelPosition$ = bindValue<string>(GROUP, "panelPosition", "");
 
 const ICON = "Media/Game/Icons/Traffic.svg";
 
@@ -594,6 +597,29 @@ function modeLabel(mode?: string, preset?: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Panel placement and Esc
+// ---------------------------------------------------------------------------------------------
+
+/** Saved position "x|y" (pixels of the panel's top-left corner in its container); null = default spot. */
+function parsePosition(s: string): { x: number; y: number } | null {
+    const parts = (s ?? "").split("|").map(Number);
+    return parts.length === 2 && parts.every(isFinite) ? { x: parts[0], y: parts[1] } : null;
+}
+
+/**
+ * The game's own input consumer, which its panels use to close on Esc (input actions "Back" / "Close"). With
+ * ignoreFocusState it works without keyboard focus, and it takes the key before the game opens the pause menu.
+ * Undefined if a game update moves it: the panel then just doesn't react to Esc.
+ */
+function gameInputConsumer(): any {
+    try {
+        return getModule("game-ui/common/input-events/input-action-consumer.tsx", "InputActionConsumer");
+    } catch {
+        return undefined;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Panel
 // ---------------------------------------------------------------------------------------------
 type Tab = "Now" | "Compare" | "History" | "Hotspots" | "Bottlenecks" | "Destinations" | "Rerouting" | "Cost" | "Roadworks" | "Runs";
@@ -728,6 +754,68 @@ export const LiveTrafficPanel = () => {
     const toolOn = useValue(roadworksToolOn$);
     const toolMode = useValue(roadworksMode$);
     const modActive = useValue(modActive$);
+    const pinned = useValue(panelPinned$);
+    const savedPosition = useValue(panelPosition$);
+    // Position while (and right after) dragging; the saved one comes back through the binding.
+    const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
+    const position = dragPosition ?? parsePosition(savedPosition);
+
+    // Esc: clear what the panel shows on the map (selected bottleneck / link, the roadworks tool) and close the panel
+    // unless it is pinned. Refs keep the handler stable for the game's input consumer.
+    const escState = useRef({ overlay: "", tool: false, pinned: false });
+    escState.current = { overlay: overlayShown, tool: toolOn, pinned };
+    const onEscape = useCallback(() => {
+        const s = escState.current;
+        if (s.overlay !== "") trigger(GROUP, "showOverlay", "");
+        if (s.tool) trigger(GROUP, "roadworksTool", 0);
+        if (!s.pinned) setExpanded(false);
+    }, []);
+    const escActions = useMemo(() => ({ Back: onEscape, Close: onEscape }), [onEscape]);
+    const EscConsumer = useMemo(gameInputConsumer, []);
+    // A pinned panel only takes Esc when there is something to clear; otherwise Esc does what the game normally does.
+    const escActive = expanded && (!pinned || overlayShown !== "" || toolOn);
+
+    // Drag the panel by its title. The panel element is moved directly while dragging (no re-render per mouse move);
+    // the final position is kept in the mod's settings.
+    const dragCleanup = useRef<(() => void) | null>(null);
+    useEffect(() => () => dragCleanup.current?.(), []);
+    const startDrag = (e: ReactMouseEvent<HTMLDivElement>) => {
+        if (e.button !== 0) return;
+        let el: HTMLElement | null = e.currentTarget;
+        while (el && String(el.className ?? "").indexOf(styles.panel) < 0) el = el.parentElement;
+        if (!el) return;
+        const panelEl = el;
+        const startRect = panelEl.getBoundingClientRect();
+        const baseX = panelEl.offsetLeft, baseY = panelEl.offsetTop;
+        const startX = e.clientX, startY = e.clientY;
+        let last = { x: baseX, y: baseY };
+        const move = (ev: MouseEvent) => {
+            // Keep the whole panel width and its title bar on screen.
+            const left = Math.min(Math.max(startRect.left + ev.clientX - startX, 0), Math.max(0, window.innerWidth - startRect.width));
+            const top = Math.min(Math.max(startRect.top + ev.clientY - startY, 0), Math.max(0, window.innerHeight - 40));
+            last = { x: Math.round(baseX + left - startRect.left), y: Math.round(baseY + top - startRect.top) };
+            panelEl.style.left = `${last.x}px`;
+            panelEl.style.top = `${last.y}px`;
+        };
+        const up = () => {
+            cleanup();
+            setDragPosition(last);
+            trigger(GROUP, "setPanelPosition", `${last.x}|${last.y}`);
+        };
+        const cleanup = () => {
+            document.removeEventListener("mousemove", move);
+            document.removeEventListener("mouseup", up);
+            dragCleanup.current = null;
+        };
+        document.addEventListener("mousemove", move);
+        document.addEventListener("mouseup", up);
+        dragCleanup.current = cleanup;
+        e.preventDefault();
+    };
+    const resetPosition = () => {
+        setDragPosition(null);
+        trigger(GROUP, "setPanelPosition", "");
+    };
 
     const current = parse<Current>(useValue(current$), {});
     const historyJson = useValue(history$);
@@ -874,7 +962,22 @@ export const LiveTrafficPanel = () => {
                             tooltipLabel={expanded ? "Hide Live Traffic statistics" : "Live Traffic statistics"}
                             onSelect={() => setExpanded(!expanded)} />
             {expanded && (
-                <Panel header="Live Traffic" className={styles.panel} onClose={() => setExpanded(false)}>
+                <EscWrapper consumer={EscConsumer} actions={escActions} active={escActive}>
+                <Panel header={(
+                    <div className={styles.panelHeader}>
+                        <Tooltip tooltip={position ? "Drag to move the panel. Double-click to put it back in its usual place." : "Drag to move the panel."}>
+                            <div className={styles.dragHandle} onMouseDown={startDrag} onDoubleClick={resetPosition}>{"Live Traffic"}</div>
+                        </Tooltip>
+                        <Tooltip tooltip={pinned
+                            ? "Pinned: Esc doesn't close the panel (it still clears what is shown on the map). Click to unpin."
+                            : "Esc closes the panel and clears what is shown on the map. Pin to keep the panel open."}>
+                            <div className={`${styles.toggle} ${styles.pin} ${pinned ? styles.toggleOn : ""}`}
+                                 onMouseDown={e => e.stopPropagation()}
+                                 onClick={() => trigger(GROUP, "setPanelPinned", !pinned)}>{pinned ? "Pinned" : "Pin"}</div>
+                        </Tooltip>
+                    </div>
+                )} className={styles.panel} style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
+                       onClose={() => setExpanded(false)}>
                     <div className={styles.body}>
                         <div className={styles.tabs}>
                             {(["Now", "Compare", "History", "Hotspots", "Bottlenecks", "Destinations", "Rerouting", "Cost", "Roadworks", "Runs"] as Tab[]).map(t => (
@@ -1422,7 +1525,12 @@ export const LiveTrafficPanel = () => {
                         </>)}
                     </div>
                 </Panel>
+                </EscWrapper>
             )}
         </div>
     );
 };
+
+/** Wraps the panel in the game's input consumer when it is available (see gameInputConsumer). */
+const EscWrapper = ({ consumer: Consumer, actions, active, children }: { consumer: any; actions: Record<string, () => void>; active: boolean; children: ReactNode }) =>
+    Consumer ? <Consumer actions={actions} ignoreFocusState={true} disabled={!active}>{children}</Consumer> : <>{children}</>;

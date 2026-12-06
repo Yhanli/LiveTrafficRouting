@@ -91,6 +91,26 @@ namespace LiveTrafficRouting
                     "How much worse the rest of a driver's route must get, compared with when they planned it, before they look for another way. " +
                     "Lower: drivers react to smaller jams. Higher: only big jams make drivers change their route." },
 
+                { s.GetOptionLabelLocaleID(nameof(LiveTrafficSettings.CargoTripLimit)), "Keep cargo stations open" },
+                { s.GetOptionDescLocaleID(nameof(LiveTrafficSettings.CargoTripLimit)),
+                    "The game stops sending exports to a cargo station (train, harbour or airport) while 10 or more of its own truck trips " +
+                    "are waiting. Big storage transfers to warehouses are queued as hundreds of truck trips at once, so a station with slow " +
+                    "trucks can stay closed for good, and all export trucks crowd into the few stations left. With this on, a cargo station " +
+                    "keeps at most 7 waiting trips: extra storage-transfer trips are cancelled and their goods go back into the station's stock " +
+                    "(up to the level where the station sends goods out again; the rest is dropped). Fewer goods are shuttled by truck from busy stations, and the stations stay open for exports. " +
+                    "Only while the mod is on." },
+
+                { s.GetOptionLabelLocaleID(nameof(LiveTrafficSettings.CargoShareTrucks)), "Share trucks between cargo stations" },
+                { s.GetOptionDescLocaleID(nameof(LiveTrafficSettings.CargoShareTrucks)),
+                    "Export trucks normally go to the nearest open cargo station, however long the queue there. With this on, the mod " +
+                    "works like a soft booking system: for each station it estimates when the trucks already on their way arrive, how fast " +
+                    "the station takes trucks in, and so how long a truck sent now would wait when it gets there. That wait is added to the " +
+                    "station's cost like extra driving time, so factories pick the station with the shortest drive plus wait. It changes " +
+                    "gradually, up and down, so trucks don't rush back when a queue clears. A busy station also takes fewer storage " +
+                    "transfers while it has the extra cost. Works best together with \"Keep cargo stations open\". " +
+                    "Only while the mod is on. " +
+                    "Your saves are not changed: the mod puts the game's own values back before every save." },
+
                 { s.GetOptionLabelLocaleID(nameof(LiveTrafficSettings.ShowStatistics)), "Statistics panel" },
                 { s.GetOptionDescLocaleID(nameof(LiveTrafficSettings.ShowStatistics)),
                     "Shows a traffic icon in the top-left of the game. It opens the Live Traffic panel: how traffic is doing right now, " +

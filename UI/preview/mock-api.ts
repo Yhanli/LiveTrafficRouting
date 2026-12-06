@@ -31,6 +31,9 @@ export function trigger(_group: string, name: string, ...args: unknown[]) {
         const id = String(args[0] ?? "");
         setPreviewValue("overlayShown", store["overlayShown"] === id ? "" : id);
     }
+    if (name === "setPanelPinned") setPreviewValue("panelPinned", !!args[0]);
+    if (name === "setPanelPosition") setPreviewValue("panelPosition", String(args[0] ?? ""));
+    if (name === "roadworksTool") setPreviewValue("roadworksToolOn", Number(args[0]) !== 0);
     const log = document.getElementById("triggers");
     if (log) log.textContent = `trigger ${name}(${args.map(a => JSON.stringify(a)).join(", ")})\n` + log.textContent;
 }

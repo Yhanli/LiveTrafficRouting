@@ -29,6 +29,11 @@ namespace LiveTrafficRouting
     {
         // [0] removed while stuck, [1] removed after a failed route, [2] removed otherwise (trip done)
         internal const int kCount = 3;
+        // Failed routes by reason (game 1.7.0+, PathInformation.m_TargetAvailability): [0] the vehicle has no route record
+        // (personal cars and taxis don't), [1] no answer yet (Unknown), [2] start and end places existed but no route
+        // joined them (disconnected, banned lanes, access rules), [3] no start place, [4] no end place (destination gone
+        // or none allowed).
+        internal const int kReasonCount = 5;
 
         [BurstCompile]
         private struct CountJob : IJobChunk
@@ -37,13 +42,17 @@ namespace LiveTrafficRouting
             [ReadOnly] public ComponentTypeHandle<CarCurrentLane> m_CurrentLaneType;
             [ReadOnly] public ComponentLookup<Owner> m_OwnerData;
             [ReadOnly] public ComponentLookup<Aggregated> m_AggregatedData;
+            [ReadOnly] public EntityTypeHandle m_EntityType;
+            [ReadOnly] public ComponentLookup<PathInformation> m_PathInfoData;
             public NativeArray<int> m_Counts;
+            public NativeArray<int> m_Reasons;
             public NativeParallelHashMap<Entity, int> m_Places;
 
             public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
                 NativeArray<PathOwner> owners = chunk.GetNativeArray(ref m_PathOwnerType);
                 NativeArray<CarCurrentLane> lanes = chunk.GetNativeArray(ref m_CurrentLaneType);
+                NativeArray<Entity> entities = chunk.GetNativeArray(m_EntityType);
                 for (int i = 0; i < owners.Length; i++)
                 {
                     PathFlags state = owners[i].m_State;
@@ -52,6 +61,21 @@ namespace LiveTrafficRouting
                     if (stuck) m_Counts[0]++;
                     else if (failed) m_Counts[1]++;
                     else m_Counts[2]++;
+                    if (failed)
+                    {
+                        int reason = 0;
+                        if (m_PathInfoData.TryGetComponent(entities[i], out PathInformation info))
+                        {
+                            switch (info.m_TargetAvailability)
+                            {
+                                case PathTargetAvailability.HadTargets: reason = 2; break;
+                                case PathTargetAvailability.NoStartTargets: reason = 3; break;
+                                case PathTargetAvailability.NoEndTargets: reason = 4; break;
+                                default: reason = 1; break;
+                            }
+                        }
+                        m_Reasons[reason]++;
+                    }
                     if (!stuck && !failed) continue;
                     Entity place = TrafficReportSystem.PlaceOf(lanes[i].m_Lane, ref m_OwnerData, ref m_AggregatedData);
                     if (place == Entity.Null) continue;
@@ -67,6 +91,9 @@ namespace LiveTrafficRouting
         private ComponentLookup<Owner> m_OwnerData;
         private ComponentLookup<Aggregated> m_AggregatedData;
         private NativeArray<int> m_Counts;
+        private NativeArray<int> m_Reasons;
+        private EntityTypeHandle m_EntityType;
+        private ComponentLookup<PathInformation> m_PathInfoData;
         private NativeParallelHashMap<Entity, int> m_Places;
         private JobHandle m_LastJob;
 
@@ -88,6 +115,9 @@ namespace LiveTrafficRouting
             m_OwnerData = GetComponentLookup<Owner>(true);
             m_AggregatedData = GetComponentLookup<Aggregated>(true);
             m_Counts = new NativeArray<int>(kCount, Allocator.Persistent);
+            m_Reasons = new NativeArray<int>(kReasonCount, Allocator.Persistent);
+            m_EntityType = GetEntityTypeHandle();
+            m_PathInfoData = GetComponentLookup<PathInformation>(true);
             m_Places = new NativeParallelHashMap<Entity, int>(256, Allocator.Persistent);
             Logger.Info("DespawnCounterSystem created.");
         }
@@ -96,6 +126,7 @@ namespace LiveTrafficRouting
         {
             m_LastJob.Complete();
             m_Counts.Dispose();
+            m_Reasons.Dispose();
             m_Places.Dispose();
             base.OnDestroy();
         }
@@ -106,10 +137,13 @@ namespace LiveTrafficRouting
             m_CurrentLaneType.Update(this);
             m_OwnerData.Update(this);
             m_AggregatedData.Update(this);
+            m_EntityType.Update(this);
+            m_PathInfoData.Update(this);
             m_LastJob = new CountJob
                 {
                     m_PathOwnerType = m_PathOwnerType, m_CurrentLaneType = m_CurrentLaneType, m_OwnerData = m_OwnerData,
                     m_AggregatedData = m_AggregatedData, m_Counts = m_Counts, m_Places = m_Places,
+                    m_EntityType = m_EntityType, m_PathInfoData = m_PathInfoData, m_Reasons = m_Reasons,
                 }
                 .Schedule(m_DeletedQuery, JobHandle.CombineDependencies(Dependency, m_LastJob));
             Dependency = m_LastJob;
@@ -123,6 +157,18 @@ namespace LiveTrafficRouting
             {
                 into[i] = m_Counts[i];
                 m_Counts[i] = 0;
+            }
+        }
+
+        /// <summary>Failed-route removals by reason (see kReasonCount) since the last call, then starts again. Main
+        /// thread. Separate from <see cref="Harvest"/> so the diagnostics report can read it on its own hour.</summary>
+        internal void HarvestReasons(int[] into)
+        {
+            m_LastJob.Complete();
+            for (int i = 0; i < kReasonCount; i++)
+            {
+                into[i] = m_Reasons[i];
+                m_Reasons[i] = 0;
             }
         }
 

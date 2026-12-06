@@ -19,6 +19,23 @@ $mixed: #b0a060;
     max-height: 80vh;
 }
 
+// Title row: drag handle (the title) and the pin button.
+.panelHeader {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex: 1;
+}
+
+.dragHandle {
+    flex: 1;
+    cursor: move;
+}
+
+.pin {
+    margin: 0 8rem 0 8rem;
+}
+
 .body {
     display: flex;
     flex-direction: column;

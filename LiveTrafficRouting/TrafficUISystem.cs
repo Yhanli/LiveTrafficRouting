@@ -36,6 +36,11 @@ namespace LiveTrafficRouting
             AddUpdateBinding(new GetterValueBinding<string>(Group, "history", () => { Refresh(); return m_HistoryJson; }));
             AddUpdateBinding(new GetterValueBinding<string>(Group, "runs", () => { Refresh(); return m_RunsJson; }));
             AddUpdateBinding(new GetterValueBinding<string>(Group, "hotspots", () => { Refresh(); return m_HotspotsJson; }));
+            // Panel placement: pinned (Esc doesn't close it) and the dragged position, saved with the settings.
+            AddUpdateBinding(new GetterValueBinding<bool>(Group, "panelPinned", () => Mod.Settings != null && Mod.Settings.PanelPinned));
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "panelPosition", () => Mod.Settings?.PanelPosition ?? ""));
+            AddBinding(new TriggerBinding<bool>(Group, "setPanelPinned", pinned => { if (Mod.Settings != null) Mod.Settings.PanelPinned = pinned; }));
+            AddBinding(new TriggerBinding<string>(Group, "setPanelPosition", pos => { if (Mod.Settings != null) Mod.Settings.PanelPosition = pos; }));
             AddBinding(new TriggerBinding(Group, "deleteAll", StatisticsReset.DeleteAll));
             AddBinding(new TriggerBinding(Group, "deleteLive", StatisticsReset.DeleteLive));
             AddBinding(new TriggerBinding<string>(Group, "deleteRun", StatisticsReset.DeleteRun));
