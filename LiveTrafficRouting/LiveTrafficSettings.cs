@@ -402,15 +402,15 @@ namespace LiveTrafficRouting
         public override void SetDefaults()
         {
             m_IsLoadingDefaults = true;
-            m_Awareness = TrafficAwareness.Balanced;
-            m_Tuning = kBalanced;
+            m_Awareness = TrafficAwareness.Eager;
+            m_Tuning = kEager;
             m_LogStatistics = false;
             m_ShowStatistics = false;
             m_CargoTripLimit = true;
             m_CargoShareTrucks = true;
             m_KeepRunningOnPopups = true;
             m_KeepStatisticsFor = KeepStatistics.OneYear;
-            m_PickedAwareness = TrafficAwareness.Balanced;
+            m_PickedAwareness = TrafficAwareness.Eager;
             m_IsLoadingDefaults = false;
         }
 

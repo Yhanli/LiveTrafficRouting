@@ -910,6 +910,11 @@ queues for all trucks", off by default, only while the mod is on):**
 - Balanced on game 1.7 is much weaker than in the 1.1 tests on 1.6 (jam warnings -26% vs -64%); its car queues are
   unchanged, the gain is mostly trucks and the cargo options. Eager's big numbers come partly from fewer people in
   cars. Kept Balanced as the recommended default (it barely changes how people travel); worth revisiting.
+- **Correction and decision (user, 2026-12-06): Eager is the default from 1.3.0.** Eager's fewer people in cars is not
+  a mode shift: residents travelling 25.1k vs 25.1k (mod off), people moving in travelling 10.6k vs 17.7k (they
+  arrive faster), more at work (3534 vs 3342), population 503k vs 496k. Cost: local streets 38.6% vs 28.3% of
+  traffic (Balanced 33.5%). Only new players and players who never picked a preset get it; Auto still starts from
+  Balanced (not tested from Eager).
 - Mod page (user, 2026-12-06): states plainly that live routing does not fix bottlenecks and points to the
   statistics panel's bottleneck finder; features listed one per line with the version they came in.
 

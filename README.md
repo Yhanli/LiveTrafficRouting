@@ -55,8 +55,8 @@ Background and design: [docs/research.md](docs/research.md) (how the game works,
 |---|---|
 | Off (game default) | The game's normal behaviour. |
 | Relaxed | A light touch: drivers avoid the worst jams and stay on main roads. Fewer jam warnings, little else changes. |
-| Balanced (default) | Drivers react quickly; 3 in 4 re-route mid-trip. Tested: queues -28%, speed +3%, jam warnings -87%, local streets +10%. |
-| Eager | Strongest: a jammed road is treated almost as closed, every driver re-routes. Tested: queues -38%, speed +6%, but local streets +33%. |
+| Balanced | Drivers react quickly; 3 in 4 re-route mid-trip. Tested on game 1.7: queues -10%, jam warnings -26%, speed +17%, local streets 28% -> 34% of traffic. |
+| Eager (default from 1.3) | Strongest: a jammed road is treated almost as closed, every driver re-routes. Tested on game 1.7: queues -42%, jam warnings -70%, speed +51%, but local streets 28% -> 39% of traffic. |
 | Custom | Your own mix. Chosen automatically when you change a slider. |
 | Auto | Tunes itself to the city: alternates game hours between its current values and one small step, keeps a step only when queues clearly drop without more local-street traffic. Sliders are not used. Learned values per city in `ModsData/LiveTrafficRouting/auto-tuning.txt`. |
 

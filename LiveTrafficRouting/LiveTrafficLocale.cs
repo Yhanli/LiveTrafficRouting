@@ -29,16 +29,16 @@ namespace LiveTrafficRouting
                     "Without this mod, drivers only learn very slowly (over game days) which roads are usually busy, and never change their mind mid-trip.\n\n" +
                     "Off: the game's normal behaviour (the sliders are greyed out).\n" +
                     "Relaxed: a light touch. Drivers avoid the worst jams and stay on main roads; about 1 in 3 re-routes mid-trip. Fewer jam warnings, little else changes.\n" +
-                    "Balanced: recommended. Drivers react quickly to jams and 3 in 4 re-route mid-trip. In testing: about a quarter fewer vehicles waiting in queues, far fewer jam warnings, and only slightly more traffic on local streets.\n" +
-                    "Eager: the strongest. A jammed road is treated almost like a closed one and every driver re-routes. Queues drop the most, but noticeably more traffic cuts through neighbourhoods.\n" +
+                    "Balanced: lighter. Drivers react quickly to jams and 3 in 4 re-route mid-trip. In testing on game 1.7: about a quarter fewer jam warnings and 10% fewer vehicles in queues, with a little more traffic on local streets.\n" +
+                    "Eager: recommended, the strongest. A jammed road is treated almost like a closed one and every driver re-routes. In testing on game 1.7: about 70% fewer jam warnings and 40% fewer vehicles in queues, but more traffic cuts through neighbourhoods.\n" +
                     "Custom: your own mix. Picking a preset fills in the sliders below; changing any slider switches to Custom.\n" +
                     "Auto: tunes itself to your city. It starts from Balanced and keeps testing small changes (jam penalty, spreading, neighbourhoods) one game hour at a time, " +
                     "keeping a change only when it clearly cuts queues without sending more traffic through local streets. It needs a couple of game days per step. " +
                     "The sliders are not used while on Auto. What it learned is kept per city in ModsData/LiveTrafficRouting/auto-tuning.txt (not in the save)." },
                 { s.GetEnumValueLocaleID(TrafficAwareness.Off), "Off (game default)" },
                 { s.GetEnumValueLocaleID(TrafficAwareness.Relaxed), "Relaxed" },
-                { s.GetEnumValueLocaleID(TrafficAwareness.Balanced), "Balanced (recommended)" },
-                { s.GetEnumValueLocaleID(TrafficAwareness.Eager), "Eager" },
+                { s.GetEnumValueLocaleID(TrafficAwareness.Balanced), "Balanced" },
+                { s.GetEnumValueLocaleID(TrafficAwareness.Eager), "Eager (recommended)" },
                 { s.GetEnumValueLocaleID(TrafficAwareness.Custom), "Custom" },
                 { s.GetEnumValueLocaleID(TrafficAwareness.Auto), "Auto (tunes itself to your city)" },
 
@@ -149,7 +149,7 @@ namespace LiveTrafficRouting
                     "Only needed when reporting a problem." },
 
                 { s.GetOptionLabelLocaleID(nameof(LiveTrafficSettings.ResetSettings)), "Reset settings" },
-                { s.GetOptionDescLocaleID(nameof(LiveTrafficSettings.ResetSettings)), "Go back to Balanced and the default values." },
+                { s.GetOptionDescLocaleID(nameof(LiveTrafficSettings.ResetSettings)), "Go back to Eager and the default values." },
             };
         }
 
