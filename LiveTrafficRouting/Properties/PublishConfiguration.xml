@@ -63,11 +63,12 @@ Especially from big cities (250k+) and players using other traffic mods. Please 
 	<Screenshot Value="Properties/Screenshots/6-rerouting.jpg" />
 	<Tag Value="Code Mod" />
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/release-live-traffic-routing-drivers-route-around-traffic-jams-as-they-happen-like-a-navigation-app-with-live-traffic.1952413/" />
-	<ModVersion Value="1.3.0" />
+	<ModVersion Value="1.3.1" />
 	<GameVersion Value="1.7.*" />
 	<Dependency Id="" />
 	<RequiredDLC Value="" />
 	<ChangeLog>
+1.3.1: The "Run fingerprint ... differs from the previous run" message is now a log note instead of a warning, so it no longer shows up as an error in game. Nothing was wrong when it appeared.
 1.3.0: For game 1.7. Eager is now the default preset for new players (players who picked a preset keep it). Cargo stations: "Keep cargo stations open" (a station keeps its waiting truck trips under the game's limit for closing to exports) and "Share trucks between cargo stations" (factories pick the station with the shortest drive plus expected wait), both on by default. Statistics panel: drag it anywhere and pin it so Esc doesn't close it; cargo station report (cargo.csv) and trip diagnostics (diagnostics.csv, runs.csv) for your own analysis.
 1.2.0: Bottleneck finder: where the stuck drivers come from and go to is shown as areas of about 1 km instead of single streets (named after a big building or lot, a district, or the main street, with the streets inside on hover), outside traffic per map side, shown on the map as circles; the 24-hour view adds up the whole window.
 1.1.0: Traffic forecast ("Spread drivers over detours": roads many drivers are heading for look busier before they jam), "Keep through traffic out of neighbourhoods", emergency vehicles re-route, re-routes (also in a standing jam) wait for a junction with a real choice and never start inside a junction, the re-route limit follows how busy the route planner is, a self-tuning Auto preset, temporary roadworks (close, avoid or prefer a road; not saved). Statistics panel: bottleneck finder (Causes tab: where queues start and why, with a map view of lanes, turns and where drivers come from and go to, lane and junction advice, new road and turn ideas that let drivers skip the queue, a 24-hour ranking that shows when a fix worked), how people travel (car share, walking, cycling, public transport, waiting for a route), vehicles the game removes when stuck and where, traffic news, Copy summary. Fixes: local streets are now recognised correctly (the game stores speed limits at about twice the shown value), cyclists are no longer counted as car passengers, the previous session's log is kept. The new settings start from first estimates and are still being tested.

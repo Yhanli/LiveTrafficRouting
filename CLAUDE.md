@@ -94,7 +94,7 @@ repeat a correction, in this session or the next.
   A row of items side by side needs `display: flex` in its class, not only `flex-direction: row` (chips and the
   map legend stacked one per line in game without it; the browser preview does not hide this any more).
   C# side: `TrafficUISystem` (bindings group `liveTrafficRouting`: `current`, `history`, `averages`, JSON strings).
-- Run diagnostics (statistics panel on): `RunDiagnosticsSystem` writes a fingerprint per run to `runs.csv` (and warns
+- Run diagnostics (statistics panel on): `RunDiagnosticsSystem` writes a fingerprint per run to `runs.csv` (and logs a note
   when a run differs from the city's previous one) and one row per game hour to `diagnostics.csv` (finished trips,
   vehicle mix, accidents, failed routes by reason, personal cars and travelling people by origin (driver's household:
   resident / arriving / moving away / commuter / tourist), city / leisure statistics, warehouses). Not in the panel.

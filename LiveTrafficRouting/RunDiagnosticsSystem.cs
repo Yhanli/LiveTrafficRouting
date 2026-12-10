@@ -1319,7 +1319,7 @@ namespace LiveTrafficRouting
             Same("Population", values[9], (a, b) => Near(a, b, 2.0));
             if (diffs.Count > 0)
             {
-                Logger.Warn($"Run fingerprint {runId}: differs from the previous run {previous["RunId"]} of this city: " +
+                Logger.Info($"Run fingerprint {runId}: differs from the previous run {previous["RunId"]} of this city: " +
                             string.Join("; ", diffs) + ". Results may not be comparable (same save, game version and mods needed).");
             }
             else
