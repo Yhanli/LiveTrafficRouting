@@ -2,7 +2,7 @@
 	<!--Id must be set in order to update existed mod. it is not required for publishing mod for the first time-->
 	<ModId Value="168683" />
 	<DisplayName Value="Live Traffic Routing" />
-	<ShortDescription Value="Drivers route around traffic jams the way a navigation app with live traffic would: fewer queues, far fewer jam warnings, no measurable slowdown." />
+	<ShortDescription Value="Drivers route around traffic jams the way a navigation app with live traffic would: fewer queues, far fewer jam warnings. Also spreads trucks over your cargo stations and shows where each queue starts and why." />
 	<LongDescription>
 **Live Traffic Routing** makes drivers react to the traffic that is on the roads **right now**, like a navigation app with live traffic.
 
@@ -53,13 +53,13 @@ Especially from big cities (250k+) and players using other traffic mods. Please 
 	<!--Screenshots, shown in this order. Paradox Mods accepts at most 10 and rejects images over 2.1 MB: keep them as JPG.-->
 	<Screenshot Value="Properties/Screenshots/0a-before-after.png" />
 	<Screenshot Value="Properties/Screenshots/0b-how-it-works.png" />
+	<Screenshot Value="Properties/Screenshots/0c-cargo-stations.png" />
 	<Screenshot Value="Properties/Screenshots/9-causes-junction.jpg" />
 	<Screenshot Value="Properties/Screenshots/10-causes-map.jpg" />
 	<Screenshot Value="Properties/Screenshots/1-interchange.jpg" />
 	<Screenshot Value="Properties/Screenshots/2-hotspots-native-vs-live.jpg" />
 	<Screenshot Value="Properties/Screenshots/3-jam-warnings-by-hour.jpg" />
 	<Screenshot Value="Properties/Screenshots/4-queues-timeline.jpg" />
-	<Screenshot Value="Properties/Screenshots/5-right-now.jpg" />
 	<Screenshot Value="Properties/Screenshots/6-rerouting.jpg" />
 	<Tag Value="Code Mod" />
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/release-live-traffic-routing-drivers-route-around-traffic-jams-as-they-happen-like-a-navigation-app-with-live-traffic.1952413/" />

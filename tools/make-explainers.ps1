@@ -1,8 +1,9 @@
 <#
 .SYNOPSIS
-    Draws the two explanation images for the mod page (1600x900 PNG, original vector art, no game assets):
+    Draws the three explanation images for the mod page (1600x900 PNG, original vector art, no game assets):
       Properties\Screenshots\0a-before-after.png   - without the mod vs with it
       Properties\Screenshots\0b-how-it-works.png   - measure, penalise, re-route
+      Properties\Screenshots\0c-cargo-stations.png - cargo stations share the trucks
 .DESCRIPTION
     Needs Windows PowerShell in STA mode:
         powershell.exe -STA -File tools\make-explainers.ps1
@@ -173,6 +174,84 @@ $dc.DrawGeometry($white, $null, (G "M 1305,328 L 1327,340 L 1305,352 Z"))
 $dc.DrawEllipse($white, (P (B $green) 7), (Pt 1130 440), 14, 14)
 $dc.DrawEllipse((B $green), (P $white 5), (Pt 1490 440), 16, 16)
 
-Text $dc 'Nothing is saved in your city  -  about 1% of one CPU core  -  turn it off any time' 28 (B (C 255 140 150 158)) 800 790 600
+Text $dc 'Nothing is saved in your city  -  about 2% of one CPU core  -  turn it off any time' 28 (B (C 255 140 150 158)) 800 790 600
 $dc.Close()
 Save $dv '0b-how-it-works.png'
+
+# ======================= Image 3: cargo stations share the trucks =======================
+# Point at distance $d back from the end of a polyline.
+function Back($pts, [double]$d) {
+    for ($k = $pts.Count - 1; $k -gt 0; $k--) {
+        $a = $pts[$k]; $b = $pts[$k - 1]
+        $len = [Math]::Sqrt(($a.X - $b.X) * ($a.X - $b.X) + ($a.Y - $b.Y) * ($a.Y - $b.Y))
+        if ($d -le $len) { return (Pt ($a.X + ($b.X - $a.X) * $d / $len) ($a.Y + ($b.Y - $a.Y) * $d / $len)) }
+        $d -= $len
+    }
+    $pts[0]
+}
+function Pill($dc, [string]$s, $color, [double]$cx, [double]$y) {
+    $dc.DrawRoundedRectangle((B $color), $null, (Rc ($cx - 85) $y 170 40), 20, 20)
+    Text $dc $s 21 $white $cx ($y + 5) 800
+}
+function CargoPanel($dc, [double]$x0, [int]$nearTrucks, [int]$farTrucks, [bool]$withMod) {
+    $top = 210.0
+    $dc.DrawRoundedRectangle((B (C 255 30 42 46)), $null, (Rc $x0 $top 720 520), 28, 28)
+    $amber = C 255 251 191 36
+    $f = Pt ($x0 + 95) ($top + 285)
+    $near = @($f, (Pt ($x0 + 260) ($top + 285)), (Pt ($x0 + 420) ($top + 150)), (Pt ($x0 + 560) ($top + 150)))
+    $far = @($f, (Pt ($x0 + 260) ($top + 285)), (Pt ($x0 + 400) ($top + 400)), (Pt ($x0 + 560) ($top + 400)))
+    foreach ($road in @($near, $far)) {
+        for ($k = 1; $k -lt $road.Count; $k++) { $dc.DrawLine((P (B (C 255 70 84 90)) 44), $road[$k - 1], $road[$k]) }
+    }
+    $sets = @(@{ pts = $near; n = $nearTrucks }, @{ pts = $far; n = $farTrucks })
+    foreach ($s in $sets) {
+        if ($s.n -eq 0) { continue }
+        $jam = $s.n -ge 7
+        $gap = if ($jam) { 40.0 } else { 78.0 }
+        $col = if ($jam) { $red } else { $green }
+        for ($k = 1; $k -lt $s.pts.Count; $k++) { $dc.DrawLine((P (B (C 70 $col.R $col.G $col.B)) 60), $s.pts[$k - 1], $s.pts[$k]) }
+        for ($k = 0; $k -lt $s.n; $k++) {
+            $p = Back $s.pts (62 + $k * $gap)
+            $dc.DrawRoundedRectangle((B $amber), (P (B (C 255 30 30 34)) 2), (Rc ($p.X - 17) ($p.Y - 9) 24 18), 3, 3)
+            $dc.DrawRoundedRectangle((B (C 255 253 224 130)), (P (B (C 255 30 30 34)) 2), (Rc ($p.X + 7) ($p.Y - 6) 10 15), 3, 3)
+        }
+    }
+    # factory
+    $dc.DrawRectangle((B (C 255 96 110 116)), $null, (Rc ($f.X - 30) ($f.Y - 62) 14 30))
+    $dc.DrawRectangle((B (C 255 96 110 116)), $null, (Rc ($f.X - 6) ($f.Y - 54) 14 22))
+    $dc.DrawRoundedRectangle((B (C 255 120 134 140)), (P $white 3), (Rc ($f.X - 50) ($f.Y - 36) 100 72), 8, 8)
+    Text $dc 'FACTORY' 19 $soft $f.X ($f.Y + 44) 700
+    # stations
+    $stations = @(
+        @{ p = $near[3]; name = 'NEAREST STATION'; n = $nearTrucks },
+        @{ p = $far[3]; name = 'ANOTHER STATION'; n = $farTrucks })
+    foreach ($st in $stations) {
+        $p = $st.p
+        $jam = $st.n -ge 7
+        $edge = if ($jam) { $red } elseif ($st.n -gt 0) { $green } else { C 255 120 134 140 }
+        $dc.DrawRoundedRectangle((B (C 255 44 60 66)), (P (B $edge) 5), (Rc ($p.X - 10) ($p.Y - 44) 120 88), 12, 12)
+        foreach ($cr in @(@(8, -26), @(44, -26), @(80, -26), @(26, 6), @(62, 6))) {
+            $dc.DrawRoundedRectangle((B (C 255 150 164 170)), $null, (Rc ($p.X + $cr[0]) ($p.Y + $cr[1]) 24 22), 3, 3)
+        }
+        Text $dc $st.name 19 $soft ($p.X + 50) ($p.Y - 76) 700
+        $label = if ($jam) { 'long queue' } elseif ($st.n -gt 0) { 'short wait' } else { 'no trucks' }
+        $pillColor = if ($jam) { $red } elseif ($st.n -gt 0) { C 255 22 140 68 } else { C 255 80 94 100 }
+        Pill $dc $label $pillColor ($p.X + 50) ($p.Y + 54)
+    }
+}
+
+$dv = New-Object Windows.Media.DrawingVisual
+$dc = $dv.RenderOpen()
+Background $dc
+Text $dc 'CARGO STATIONS SHARE THE TRUCKS' 60 $white 800 40 900
+Text $dc 'Factories choose by the drive plus the expected wait, not just the nearest station' 30 $soft 800 125 400
+
+Text $dc 'WITHOUT THE MOD' 38 (B (C 255 248 113 113)) 420 160 900
+CargoPanel $dc 60 9 0 $false
+Text $dc 'Every export goes to the nearest cargo station. Its queue grows while other stations stand almost empty.' 26 $soft 420 750 400 640
+
+Text $dc 'WITH LIVE TRAFFIC ROUTING' 38 (B (C 255 74 222 128)) 1180 160 900
+CargoPanel $dc 820 4 4 $true
+Text $dc 'A long queue makes a station cost more, so new trips pick a quieter one. Stations also stay open to exports.' 26 $soft 1180 750 400 640
+$dc.Close()
+Save $dv '0c-cargo-stations.png'
