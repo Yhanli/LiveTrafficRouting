@@ -901,6 +901,164 @@ queues for all trucks", off by default, only while the mod is on):**
   - **Decision (user, 2026-12-06): ship both on by default** ("Keep cargo stations open" + truck sharing). Neither
     was in the published 1.2.0, so every player gets them on. Follow-up: Embershade closing more with sharing.
 
+### Player request: steer trucks away from busy cargo stations and warehouses (2026-12-13)
+
+Forum (szczky): jams at freight stations, ports, airports and all warehouses; asked that a destination with many
+requests be skipped for another with the same function. Code check (1.7.0f1, `ResourcePathfindSetup`), per truck kind,
+which station / warehouse term the game's choice reads and whether the mod can change it:
+- **Exports:** `m_SellCost` (truck sharing's lever, proven). For warehouses the term is
+  `max(0, -2000 x free share + sell term)`: the -2000 x free share bonus wipes out any price we could add unless the
+  warehouse is nearly full. Not usable for warehouses.
+- **Storage transfers *into* a storage (station or warehouse):** `0.01 x amount x max(0.1, m_SellCost)`, added
+  without a clamp (next to the game's up to -1000 bonus for how much of the load it can take). **Truck sharing already
+  reaches these at stations**: the earlier "exports only" note was wrong. Evidence: transfers chosen into Briar Rose
+  28.7/h plain Eager vs 15.1/h with sharing v4 (run 164511). Extending the same price to warehouses would steer
+  transfers into them.
+- **Transfers *out of* a storage (picking goods up):** the term is `max(0.1, -m_BuyCost)`, so 0.1 for any positive
+  buy cost: no trade-cost lever.
+- **Buying trucks (companies buying from a station / warehouse):** only `m_BuyCost`, which is also charged per unit
+  and copied into the buyer's own BuyCost (economy, saved). Ruled out as before.
+- `m_SellCost` is read only by route choices (exports, transfers, post) and debug views, never charged as money. Side
+  effect: each storage transfer lerps both sides' sell cost toward the other's (`StorageTransferSystem` 613/619), so a
+  priced station passes part of its price to warehouses that trade with it (decays 1% per storage update). Already
+  true of truck sharing today.
+- The lot-lane price (removed 2026-12-06) is not an option: it cut the stations' intake.
+- So: the one clean addition is truck sharing for warehouses (signal = trucks waiting to get in, as for stations;
+  price on transfers into them). Buying trucks and pickups stay unsteered.
+
+**Warehouse sharing, prove-it (user: "Yes, build it", 2026-12-13; branch `release/1.4.0`; option "Share trucks between
+warehouses (test)" `CargoShareWarehouses`, off by default):**
+- Warehouses = storage companies with a `PropertyRenter`, not cargo stations, not outside connections. Trucks target the
+  company (`TripNeededSystem.SpawnDeliveryTruck`), so `CargoSharingSystem` maps the target to the rented building for
+  its position. Same forecast and spill rules as stations; default intake 20/h until learned (guess).
+- Price only when the expected wait is >= 10 min or the queue spills (hundreds of warehouses; one truck at the door is
+  normal). Same 0.5 per wait minute, cap 150, smoothing 0.3.
+- Lever: sell cost = max(original, 0.1) + extra cost / (0.01 x usual transfer-in load of that good). Usual load = slow
+  average of positive `StorageTransfer.m_Amount` (the transfer search's `m_Value`), sampled every 256 frames while the
+  search is pending. A good with no load seen yet is not priced (`PriceGoodsCovered` shows it). Originals back before
+  every save, on option off and on unload, as for stations.
+- Measured (not priced) whenever the Statistics panel is on, so a comparison run without the option has the same data.
+  Station sharing now also measures (forecast columns in cargo.csv) with the panel on and truck sharing off; it only
+  prices with truck sharing on.
+- `warehouses.csv` (hourly, Statistics panel on; first hour and hours where the run changed are skipped): id, name,
+  X/Z, goods, fill (adjusted limit as the game counts it), trucks heading by kind (transfer in / pick-up / buying /
+  other), waiting at the gate (avg/max), on a highway, others blocked, arrivals, learned intake, expected wait, extra
+  cost, priced %, spill %, the price the transfer search sees for a usual load (`PriceTermAvg`, goods reached /
+  covered), and transfer choices: into it / picked up from it (chosen by other storages), sent out / received (chosen
+  by itself; not steered). `CargoChoiceSystem` counts those every frame.
+- Test plan (revised with the user, 2026-12-14): **run B only first**: from "LTR baseline 1.7", defaults (Eager + "Keep
+  cargo stations open" + truck sharing) + warehouse sharing on, Statistics panel on, ~24 game hours. Side effects are
+  compared with the earlier run `20261206-094609` (same settings without warehouse sharing, same save start, game
+  1.7.0f1): station queues (cargo.csv) and city truck trip time (captures.csv), paired game hours. That run has no
+  warehouse queue data (warehouses.csv did not exist), so B alone shows: (1) lever: `PriceTermAvg` close to
+  `ExtraCostAvg` where priced; (2) `TransfersInChosen` before vs after a warehouse gets its price; (3) how many
+  warehouses get priced and how often they flip (log lines). First hour of B: the log shows "Warehouse sharing on" and
+  warehouses.csv has rows with transfer-in trucks. **Run A** (same, warehouse sharing off, measuring only) only if B
+  works and we need the size of the effect on warehouse queues (`WaitingAvg`/`WaitingMax` per warehouse, match by X/Z).
+- **Run B, first 19 game hours (run `20261214-194018`, 2026-12-14): nothing for the lever to act on in this city.**
+  - Storage transfers *into* a warehouse chosen by another storage: **0** in 19 hours (the only choice the price
+    reaches). Warehouses pull goods themselves instead: 2,434 receives chosen by the warehouses, 305 sent out, 63
+    pick-ups. They are nearly empty (median 3% full), so they ask for goods; nobody sends goods to them.
+  - Trucks heading to the 55 warehouses (all summed, per hour): buyers 84, other deliveries 101, loaded transfer trucks
+    13 (those come from the warehouses' own receive requests). None of these read the sell cost.
+  - Queues are small: ~10 trucks waiting at all warehouses together, worst gate 3-13. Ten warehouses got a price at
+    some point (two started at 38-54 from the spill rule, then fell to ~0); `PriceGoodsCovered` was 0 for half the
+    priced rows because no transfer-in load was ever seen.
+  - Reading: in this city warehouses are not a congestion source and the one steerable choice does not happen. The
+    feature cannot help here. A city like the forum player's may differ (full warehouses receiving goods from
+    stations), but nothing in our data shows that.
+- **Removed the warehouse price (user, 2026-12-14).** The option `CargoShareWarehouses`, the transfer-load sampler and
+  the warehouse branch of the sell-cost lever are gone (design and results stay here). Kept as measurement: warehouses
+  in `CargoSharingSystem`'s forecast (never priced) and `warehouses.csv` while the Statistics panel is on, without the
+  price columns (`Pricing`, `ExtraCostAvg`, `PricedPct`, `SpillPct`, `PriceTerm*`; the header change moves the old
+  file to `warehouses-<time>.old.csv`). Station sharing also measures with the panel on and truck sharing off.
+
+**Forum player's save, read offline (2026-12-15; szczky, 561k people, 18 cargo stations):** player says sharing is on but
+trucks only pick nearby stations. The `.cok` was decoded without the game (zip; zstd blocks per archetype, layout in
+`EntityDeserializer`; prefab names in the `PrefabSystem` block). Not loaded: it lists 84 asset mods and MapExt2, none
+installed here. One snapshot; a save does not show whether sharing was on or the learned intakes.
+- The 10 "Logispace Logistics Center" are cargo stations (`CargoTransportStation`), so sharing covers them.
+- The far train station (2850, 4466) is used: 103 export trucks on the way (median 4.4 km straight line, nearest
+  station 1.2 km), 2 waiting. Of all export trucks to stations, 402 of 1,258 go to the nearest one.
+- The busiest, train station (-2189, 2182): 458 trucks heading there, 277 waiting; 256 of the 458 are buying trucks,
+  which sharing cannot steer.
+- **Cap saturation (estimate with our rules, default intake 40/h):** 10 of 18 stations meet the spill rule (>= 10
+  others stopped on the waiting trucks' lanes) and would all get the flat 150. A station with 277 waiting then costs
+  the same as one with 26-48, so among those distance decides again. The wait alone would price them 20 to ~208.
+- Cargo lines in that save: one cargo train line serves all 3 train stations, the harbour and 5 outside connections.
+  The busiest station holds 31.9M goods, the other near one 2.9M; buying trucks heading there 256 vs 56. Guess, not
+  tested: buyers follow the stock, so a separate line per station could spread them. The 10 Logispace centres are on no
+  cargo line and own no trucks (goods leave only when someone collects them), yet ~690 export trucks head there.
+- Candidate fix (not built): while the queue spills, 150 **plus** the wait price, with a higher cap. Not the wait price
+  instead of 150: Briar Rose spills at waits of only ~26-39 min (wait price 13-20), so that would weaken sharing there.
+- Can our own city test it? cargo.csv, all runs with the spill columns: never more than 3 of 8 stations at a cost of
+  100+ in the same hour; two or more in 5 of 21 hours (20261214-194018), 9 of 42 (20261206-094609), 10 of 40
+  (20261206-171406). Those runs can be the "before" for one run with the fix. Stress variant (needs its own "before"
+  run): switch off Vermont Street station (-5963, -619) in a copy, which should push its ~60 export trucks to the others.
+
+**Forum player's cargo.csv before / after changing the cargo train lines (2026-12-16):** same history in both files; "after"
+= run `20261215-214657` (29 game hours), "before" = the last runs with the same 18 stations (30 hours, 20261214-104851,
+20261214-182920, 20261215-061835). What exactly was changed is not in the file.
+- Sharing was on throughout and reaches the export search (about 19 of 20 goods at the train stations).
+- **Cap saturation confirmed:** on average 11 of 18 stations at an extra cost of 100+ in the same hour (before 7-15, after
+  8-13); the busiest train station (-2189, 2182) at 150 in every hour.
+- **The line change is not proven to have helped.** Busiest station, trucks waiting on the last 2 km, in ~8-hour blocks:
+  before 352 / 317 / 273 / 219, after 135 / 117 / 135 / 129. It was already falling, with no jump at the change (buying
+  trucks 172 in the last hour before, 167 in the first after). Buying trucks then fell to ~44.
+- The harbour (-1489, 5474) got worse for 8 hours: 177 waiting (before 19-30), then 56. All 18 stations: 919-1180
+  before, 762-935 after.
+- **Corrects the offline estimate above:** the busiest station takes in ~120 trucks/h, not the assumed 40, so "150 plus
+  the wait price" gives it ~185, not ~358. It would mostly move Logispace 9 (-2607, 1084) to ~303 and Logispace 5 to ~201.
+- **Flaw found in the sharing price (code + loads in the save):** the sell cost is set so the *average* load of a good pays
+  the meant cost. The game's term is `max(0, -2000 x free share + sell x load x 0.01)`, so with much free space a load
+  slightly below average pays far less and one slightly above far more. Of 946 export trucks to stations (loads mostly
+  3,360-4,000), at a meant cost of 150: about half would pay under 135 (50% at half free, 54% at 90% free), 13% over 300
+  at 90% free. The same formula applies in every city.
+- **Built instead of "150 plus the wait" (2026-12-16, deployed locally, not yet tested in game):** the sell cost is set for
+  a load between the usual one and a small one, by how close the extra cost is to the cap (`PricedLoad`). Small load = 10th
+  percentile of the last 64 loads seen per good, at least 3/4 of the median. Pricing every station for a small load was
+  rejected: at a meant cost of 20 and 95% free space trucks would pay 135 on average. Simulated on the player's 946
+  trucks at a meant cost of 150: paying under half falls from 5 / 18 / 32% to 0% (30 / 60 / 95% free space), but paying
+  over 100 more than meant rises from 2 / 14 / 18% to 18 / 31 / 42%. The cap (150) is unchanged.
+- New measurements: cargo.csv `SharingTermSmallLoad`, `ChoiceLoadAvg`, `ChoiceTermAvg`, `Priced*` (what the exports that chose
+  a priced station paid, against the cost meant); log "Cargo hour": load and km of exports that went "elsewhere".
+- Test: one run, "LTR baseline 1.7", usual settings, against 20261214-194018 (21 h, same save). Baseline there: 149 export
+  choices per hour to cargo stations, 134 elsewhere (47%), 1.1 stations at an extra cost of 100+ in an average hour.
+  Good: fewer new exports to the capped station, `PricedUnderHalfPct` near 0. Bad: "elsewhere" clearly above 47%, longer
+  trips. With so few capped stations, this city shows the pricing works, not how much a city like the player's gains.
+
+**Load-size pricing tested (run 20261217-064814, 44 h, own city): no measurable gain (2026-12-17).**
+- Against 20261206-094609 (40 common hours) / 20261214-194018 (19 h; that run still had warehouse sharing on): trucks heading
+  852 -> 857 / 836 -> 883, waiting on the last 2 km 30.5 -> 35.2 / 30.1 -> 37.6, new exports 159 -> 157 / 151 -> 154 per hour.
+  Exports leaving without a cargo station 47% (before 48%), so no overpricing either.
+- The ~3,300 exports that chose a priced station paid ~0 of the extra cost (`PricedPaidAvg`). Trucks that do pay go elsewhere
+  (a route costs only ~50 in total), so this column only shows who slipped through: it can't show the whole effect. New
+  exports do fall at the cap: Briar Rose 92 an hour at no extra cost, 16 at 140+, 0 in several hours.
+- Two ways through, found in the code: (1) **every purchase at the station halves the good's sell cost**
+  (`ResourceBuyerSystem`, lerp 0.5; storage transfers too). Because the sell cost must first cancel the free-space bonus,
+  half of it means no extra cost until our next update (every 256 frames). 14 of 43 hourly checks at the cap caught a good
+  near 0. (2) A good is not priced until one of its exports is seen; that check also runs only every 256 frames, so 4 of 31
+  goods were priced in the first hour, 14 after 20 h, 19 at the end. How much each one lets through is not measured.
+- **Built (2026-12-17, deployed locally, not yet tested in game):** the sell costs are put back every 16 frames, right after
+  `ResourceBuyerSystem` (`UpdateAfter`, same interval, so same offset); export loads are read every 16 frames, and a good
+  not seen yet is priced for a 4,000 load. Cap (150) and load-size pricing unchanged. New cargo.csv columns:
+  `SharingHeldPct` (how often the cost was really in place, all goods) and `SlipWiped` / `SlipUnseen` / `SlipOther`.
+- Test: one run of 20+ game hours from "LTR baseline 1.7", against 20261217-064814 (same build otherwise) and
+  20261206-094609. Good: `SharingHeldPct` near 100, fewer new exports and a shorter queue at Briar Rose Street and the
+  International Airport. Bad: stations swing between empty and full, more exports leave without a cargo station (was
+  47%), or the queue just moves. Then lower the cap.
+
+**Holding the cost every 16 frames works (run 20261217-081545, own city, 21 common hours, first 2 skipped, 2026-12-17).**
+- Against 20261217-064814 (same save and settings, leaks open) / 20261206-094609: waiting on the last 2 km 37.2 -> 25.3 /
+  32.5 -> 25.3, waiting on a highway 28.9 -> 17.0 / 25.8 -> 17.0, heading 882 -> 813 / 882 -> 813, arrivals per hour
+  255 -> 246 / 262 -> 246. `SharingHeldPct` 99.9 (lowest hour 99).
+- International Airport: waiting 12.9 -> 4.9, export trip 229 -> 181 min. Briar Rose: waiting 16.1 -> 11.3, 246 -> 229 min.
+  The hours at the cap fell too (average extra cost 87 -> 55 and 109 -> 74).
+- Exports that chose something other than a cargo station: 47% -> 50% (last 10 hours 49% both). They go 2.5-2.8 km on
+  average, so probably mostly warehouses in the city, not trucks leaving by road (destination type not measured).
+- Still open: the two busiest stations swing (Briar Rose 0 to 99 new exports an hour), as they did before. The cap acts as an
+  on/off switch; a lower cap or slower changes may smooth it. One run per version, so small differences are noise.
+
 ## Release 1.3.0 tested results (game 1.7.0f1, 2026-12-06)
 
 - Native 20261205-102420 / Eager + cargo 20261206-094609 / Balanced + cargo 20261206-171406 (defaults), 39 paired
