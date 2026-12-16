@@ -24,6 +24,11 @@ repeat a correction, in this session or the next.
   the run was wasted); (3) batch all pending code changes into one deploy; (4) never ask for an extra run to fix my own
   oversight without saying so plainly. The user had to point out each of these.
 
+- **Think beyond the immediate task (2026-12-17):** a change to one item means auditing the whole set it belongs to and
+  bringing all of it to the same standard in the same pass. Asked to touch up the mod page, I redid only the landing
+  image and left the slideshow in the old style with November screenshots. For the mod page that set is: thumbnail,
+  every slideshow image (drawn and in-game), short and long description, changelog, README, the forum thread's first
+  post, and Paradox's upload limits (10 screenshots, 2.1 MB, short description 200 characters). Say what was audited.
 - **Replies are executive summaries (2026-12-06):** a few lines with the finding, then the decision the user must make
   with only the context needed for it. No long reports or tables unless asked; details go in `docs/decisions.md`.
 - **Project skills** (`.claude/skills/`): `panel-and-overlay-ui` before changing panel text, layout, colours or the map
