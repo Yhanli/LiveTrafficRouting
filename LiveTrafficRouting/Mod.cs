@@ -8,7 +8,7 @@ namespace LiveTrafficRouting
     public class Mod : IMod
     {
         /// <summary>Keep equal to ModVersion in Properties/PublishConfiguration.xml (tools\check.ps1 checks it).</summary>
-        internal const string Version = "1.3.1";
+        internal const string Version = "1.4.0";
 
         internal static LiveTrafficSettings Settings { get; private set; }
 
@@ -46,7 +46,8 @@ namespace LiveTrafficRouting
             updateSystem.UpdateAt<RunDiagnosticsSystem>(SystemUpdatePhase.GameSimulation);
             // Truck sharing (option): a gradual extra cost for cargo stations with more export trucks on their way than their
             // share. Its pre-save step puts the game's own values back, so saves never hold them.
-            updateSystem.UpdateAt<CargoSharingSystem>(SystemUpdatePhase.GameSimulation);
+            // Right after the purchases (same interval and offset): each one halves the station's sell cost for that good.
+            updateSystem.UpdateAfter<CargoSharingSystem, Game.Simulation.ResourceBuyerSystem>(SystemUpdatePhase.GameSimulation);
             // Cargo trip limit (option): keeps cargo stations' own truck-trip queues under the game's closing limit.
             updateSystem.UpdateAt<CargoTripLimitSystem>(SystemUpdatePhase.GameSimulation);
             updateSystem.UpdateBefore<Game.Serialization.PreSerialize<CargoSharingSystem>>(SystemUpdatePhase.Serialize);

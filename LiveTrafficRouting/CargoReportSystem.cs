@@ -599,7 +599,7 @@ namespace LiveTrafficRouting
             // Sharing (2026-12-05): what the queue costs others, summed over samples, and the last lever check.
             public double OnHighwaySum, BlockedSum, LongStoppedSum;
             public int SpillSamples, PressureSamples;
-            public float TermAvg = -1, TermMin = -1;
+            public float TermAvg = -1, TermMin = -1, TermSmall = -1;
             public int GoodsCovered = -1, GoodsReached = -1;
         }
 
@@ -963,14 +963,14 @@ namespace LiveTrafficRouting
                     h.MinutesPerKm = perKm;
                 }
                 if (CargoSharingSystem.TryGetPressure(s.m_Station, out int onHighway, out int blocked, out int longStopped, out bool spill,
-                        out float termAvg, out float termMin, out int covered, out int reached))
+                        out float termAvg, out float termMin, out float termSmall, out int covered, out int reached))
                 {
                     h.OnHighwaySum += onHighway;
                     h.BlockedSum += blocked;
                     h.LongStoppedSum += longStopped;
                     if (spill) h.SpillSamples++;
                     h.PressureSamples++;
-                    h.TermAvg = termAvg; h.TermMin = termMin; h.GoodsCovered = covered; h.GoodsReached = reached;
+                    h.TermAvg = termAvg; h.TermMin = termMin; h.TermSmall = termSmall; h.GoodsCovered = covered; h.GoodsReached = reached;
                 }
                 if (s.m_StopsActive) h.StopsActiveSamples++;
                 h.Transfers += s.m_TransferRequests;
@@ -1063,7 +1063,14 @@ namespace LiveTrafficRouting
             // stopped trucks heading here with <= 2 km of route left (queue along the access road, wherever it is)
             "QueuedOnAccessAvg,QueuedOnAccessMax,QueuedOnAccessExportAvg," +
             // station queue price: lot lanes, share of samples priced, pressure 0-1, most extra route cost (all lot lanes)
-            "TripLimitDropTrips,TripLimitDropStockMax,TripLimitSpace";
+            "TripLimitDropTrips,TripLimitDropStockMax,TripLimitSpace," +
+            // sharing: the term for a small load (hourly check), and what the exports that chose this station really paid:
+            // their load, their term, and for those that chose it while it had an extra cost: how many, the cost meant,
+            // the cost paid, share that paid under half of it, share that paid over 100 more
+            "SharingTermSmallLoad,ChoiceLoadAvg,ChoiceTermAvg,PricedChoices,PricedMeantAvg,PricedPaidAvg,PricedUnderHalfPct,PricedFarOverPct," +
+            // sharing: how often the extra cost was really in place (all stored goods, every frame with exports waiting),
+            // and why the exports that paid under half got through: cost moved by the game, good not seen yet, other
+            "SharingHeldPct,SlipWiped,SlipUnseen,SlipOther";
 
         private void FinishHour()
         {
@@ -1160,6 +1167,12 @@ namespace LiveTrafficRouting
                     F(c.m_QueuedOnAccess / n, 1), F(h.QueuedOnAccessMax), F(c.m_QueuedOnAccessExport / n, 1),
                     F(trim.m_DropEvents), trim.m_DropEvents > 0 ? trim.m_DropStockMax.ToString(CultureInfo.InvariantCulture) : "-1",
                     trim.m_DropEvents > 0 ? trim.m_Space.ToString(CultureInfo.InvariantCulture) : "-1",
+                    F(h.TermSmall, 1), F(ch.m_Exports > 0 ? ch.m_ExportLoad / ch.m_Exports : -1, 0), F(ch.m_TermN > 0 ? ch.m_TermSum / ch.m_TermN : -1, 1),
+                    F(ch.m_PricedN), F(ch.m_PricedN > 0 ? ch.m_PricedMeantSum / ch.m_PricedN : -1, 1),
+                    F(ch.m_PricedN > 0 ? ch.m_PricedTermSum / ch.m_PricedN : -1, 1),
+                    F(ch.m_PricedN > 0 ? 100.0 * ch.m_PricedUnderHalf / ch.m_PricedN : -1, 0),
+                    F(ch.m_PricedN > 0 ? 100.0 * ch.m_PricedFarOver / ch.m_PricedN : -1, 0),
+                    F(ch.m_HoldChecks > 0 ? 100.0 * ch.m_HoldOk / ch.m_HoldChecks : -1, 1), F(ch.m_SlipWiped), F(ch.m_SlipUnseen), F(ch.m_SlipOther),
                 }));
 
                 if (!Logger.DetailOn) continue;
@@ -1208,14 +1221,16 @@ namespace LiveTrafficRouting
             int nearest = rows.Sum(p => p.Value.Sum.m_NewExportsNearest);
             Logger.Info(string.Format(CultureInfo.InvariantCulture,
                 "Cargo hour {0}: {1} stations, {2:0.0} trucks heading to them on average; busiest {3} [{5}] takes {4:0}%; " +
-                "{6} closed to exports most of the hour; export choices: {7} to cargo stations, {8} elsewhere, {9} failed " +
+                "{6} closed to exports most of the hour; export choices: {7} to cargo stations, {8} elsewhere (load {14}, {15} km), {9} failed " +
                 "(no route between existing places {11}, no start {12}, no destination {13}); " +
                 "new exports that picked the nearest open station {10}.",
                 game, rows.Count, allIncoming / n, Name(top.Key), topShare, Id(top.Key),
                 rows.Count(p => p.Value.ClosedSamples * 2 > Math.Max(1, p.Value.Samples)),
                 choices, cityChoices.m_Exports, cityChoices.m_ExportsFailed,
                 compared > 0 ? F(100.0 * nearest / compared, 0) + "% of " + compared : "n/a",
-                cityChoices.m_FailedNoRoute, cityChoices.m_FailedNoStart, cityChoices.m_FailedNoEnd));
+                cityChoices.m_FailedNoRoute, cityChoices.m_FailedNoStart, cityChoices.m_FailedNoEnd,
+                Opt(cityChoices.m_Exports > 0 ? cityChoices.m_ExportLoad / cityChoices.m_Exports : -1, 0),
+                Opt(cityChoices.m_Exports > 0 ? cityChoices.m_ExportKm / cityChoices.m_Exports : -1, 1)));
             foreach (string line in log) Logger.Info("  Cargo: " + line);
 
             // Where the storage transfers go: the busiest routes between a cargo station and another storage.

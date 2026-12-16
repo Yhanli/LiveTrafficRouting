@@ -52,6 +52,14 @@ with origins Resident, Arriving (spawned at an outside connection, not yet moved
 NoHousehold. A growing city adds arrivals all run long, so compare runs hour by hour at the same game time and check
 that `CarArrivingOnRoadAvg` and `Population` track between them before blaming the mode for a difference.
 
+## Warehouse report (warehouses.csv, 1.4.0+)
+
+One row per warehouse and game hour (Statistics panel on; measurement only, warehouses are never priced). Match
+warehouses across runs by X/Z (ids change between loads). Trucks heading there by kind (transfer in, pick-up, buying,
+other), gate queue, learned intake, expected wait, fill, and transfer choices: into it / picked up from it (chosen by
+other storages), sent out / received (chosen by itself). The 2026-12-14 test city: 0 transfers chosen into warehouses,
+they pull goods themselves (decisions.md "Warehouse sharing, prove-it").
+
 ## Cargo report (cargo.csv, "Cargo" log lines)
 
 One row per cargo station and game hour (70 columns, read by name). Questions it answers: who takes the trucks
@@ -66,6 +74,12 @@ the extra cost reaches the export search (term near 0 while the extra cost is hi
 `SharingWaitingOnHighwayAvg`, `SharingOthersBlockedAvg`, `SharingLongStoppedAvg` show when the queue blocks others
 (that puts the station at the cap). Proof of effect: `NewExports` to a capped station fall against plain Eager at the
 same game hours. Log: "Cargo sharing check", "...'s queue blocks others".
+
+Priced by load size (2026-12-16+, last columns): `PricedUnderHalfPct` should be near 0 at stations near the cap (else small
+loads slip through); `PricedFarOverPct` and the "elsewhere" count in the "Cargo hour" log line show overpricing.
+
+Is the extra cost really in place (2026-12-17+): `SharingHeldPct` (all goods, so use this one). `Priced*` and `Slip*` only
+cover exports that chose the station; those that pay mostly go elsewhere, so a low `PricedPaidAvg` alone proves nothing.
 
 Station queue price (2026-12-05 to 12-06, removed: it lowered intake; old runs only): `Lot*` columns (`LotLanes`, `LotMeters`, `LotPricedPct`, `LotPressureAvg`,
 `LotMaxExtraCostAvg`, `LotEntries`, `LotAllLanes`). Since 2026-12-06 only the first 200 m after each entry from a public
