@@ -53,6 +53,10 @@ if ($config) {
     $shots = @($p.Screenshot | ForEach-Object { $_.Value } | Where-Object { $_ })
     # Paradox Mods' upload rules (from its error message on 2026-11-27): at most 10 screenshots, each a .jpg/.jpeg/.png
     # whose name is at most 128 characters; every image under 2.1 MB.
+    # Paradox Mods refuses a short description over 200 characters (upload error on 2026-12-17).
+    $short = [string]$p.ShortDescription.Value
+    if ($short.Length -lt 1 -or $short.Length -gt 200) { Fail $configRel "ShortDescription is $($short.Length) characters: Paradox Mods accepts 1 to 200" }
+    else { Pass "ShortDescription is $($short.Length) characters (200 at most)" }
     if ($shots.Count -gt 10) { Fail $configRel "$($shots.Count) screenshots: Paradox Mods accepts at most 10" }
     else { Pass "$($shots.Count) screenshots (Paradox Mods accepts at most 10)" }
     foreach ($shot in $shots) {
