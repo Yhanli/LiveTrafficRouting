@@ -83,6 +83,9 @@ presets: the old Balanced is now Relaxed, the tested Eager is now Balanced, and 
   stock up to the level where the station sends goods out again (the rest is dropped).
 - **Share trucks between cargo stations** (v1.3, on by default): each station's expected wait for a truck sent now is
   added to its cost in the export choice, so factories pick the shortest drive plus wait. Saves are not changed.
+  v1.4: the cost is put back right after the game's purchases (they removed it), covers every stored good from the
+  start, and is set for small loads near the cap; about a fifth to a third fewer trucks waiting near stations in the
+  test city (21 game hours, one run).
 - Tested on game 1.7 (39-41 paired game hours vs the mod off, both cargo options on; see `docs/decisions.md`): city
   truck trips 154 -> 130 min (Balanced) / 122 min (Eager); the busiest station's access-road queue less than half of
   Eager alone.
