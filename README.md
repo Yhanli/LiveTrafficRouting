@@ -85,7 +85,10 @@ presets: the old Balanced is now Relaxed, the tested Eager is now Balanced, and 
   added to its cost in the export choice, so factories pick the shortest drive plus wait. Saves are not changed.
   v1.4: the cost is put back right after the game's purchases (they removed it), covers every stored good from the
   start, and is set for small loads near the cap; about a fifth to a third fewer trucks waiting near stations in the
-  test city (21 game hours, one run).
+  test city (21 game hours, one run). v1.4.1: only export and transfer trucks (the ones the cost can steer) count for
+  the highest cost, and the learned gate speed falls at most 10% an hour, so a station is no longer locked out for good
+  by buying trucks or ordinary traffic (seen in a player's city); cargo.csv shows where exports go when they skip the
+  stations (map edge, warehouses).
 - Tested on game 1.7 (39-41 paired game hours vs the mod off, both cargo options on; see `docs/decisions.md`): city
   truck trips 154 -> 130 min (Balanced) / 122 min (Eager); the busiest station's access-road queue less than half of
   Eager alone.

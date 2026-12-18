@@ -20,6 +20,7 @@ using PrefabRef = Game.Prefabs.PrefabRef;
 using ResourceExporter = Game.Companies.ResourceExporter;
 using Resource = Game.Economy.Resource;
 using Resources = Game.Economy.Resources;
+using StorageCompany = Game.Companies.StorageCompany;
 using StorageLimitData = Game.Companies.StorageLimitData;
 using StorageTransfer = Game.Companies.StorageTransfer;
 using TradeCost = Game.Companies.TradeCost;
@@ -54,6 +55,10 @@ namespace LiveTrafficRouting
             // export of this good had been seen yet (priced for the default load), or anything else (small load, stock
             // moved, extra cost just started).
             public int m_SlipWiped, m_SlipUnseen, m_SlipOther;
+            // Key Entity.Null only: exports that chose somewhere other than a cargo station, by kind of place (an outside
+            // connection at the map edge, a warehouse in the city, anything else), and the km to the first two.
+            public int m_ElseOutside, m_ElseWarehouse, m_ElseOther;
+            public float m_ElseOutsideKm, m_ElseWarehouseKm;
             // Every frame checked, each stored good at this priced station: how often the cost was really there.
             public int m_HoldChecks, m_HoldOk;
             // Storage transfers this station asked for (it is the storage that searched) ...
@@ -165,6 +170,8 @@ namespace LiveTrafficRouting
             [ReadOnly] public ComponentTypeHandle<PathInformation> m_PathInfoType;
             [ReadOnly] public ComponentTypeHandle<ResourceExporter> m_ExporterType;
             [ReadOnly] public ComponentLookup<CargoTransportStation> m_StationData;
+            [ReadOnly] public ComponentLookup<OutsideConnection> m_OutsideData;
+            [ReadOnly] public ComponentLookup<StorageCompany> m_StorageData;
             [ReadOnly] public BufferLookup<TradeCost> m_TradeCosts;
             [ReadOnly] public BufferLookup<Resources> m_ResourcesData;
             [ReadOnly] public BufferLookup<InstalledUpgrade> m_UpgradeData;
@@ -224,6 +231,15 @@ namespace LiveTrafficRouting
                         c.m_ExportCost += path.m_TotalCost;
                         c.m_ExportKm += path.m_Distance / 1000f;
                         c.m_ExportLoad += exporters[i].m_Amount;
+                        if (key == Entity.Null)
+                        {
+                            // The game exports to storage companies only: outside connections, cargo stations, warehouses.
+                            Entity to = path.m_Destination;
+                            float km = path.m_Distance / 1000f;
+                            if (m_OutsideData.HasComponent(to)) { c.m_ElseOutside++; c.m_ElseOutsideKm += km; }
+                            else if (m_StorageData.HasComponent(to)) { c.m_ElseWarehouse++; c.m_ElseWarehouseKm += km; }
+                            else c.m_ElseOther++;
+                        }
                         if (key != Entity.Null && StationTerm(key, exporters[i], out float term))
                         {
                             c.m_TermN++;
@@ -362,6 +378,7 @@ namespace LiveTrafficRouting
         private NativeArray<float> m_SmallLoad;
         private ComponentLookup<CargoTransportStation> m_StationData;
         private ComponentLookup<OutsideConnection> m_OutsideData;
+        private ComponentLookup<StorageCompany> m_StorageData;
         private NativeParallelHashMap<Entity, float> m_SeenExports;
         private NativeParallelHashMap<Entity, float> m_SeenTransfers;
         private NativeParallelHashMap<Entity, Choices> m_Counts;
@@ -403,6 +420,7 @@ namespace LiveTrafficRouting
             m_SmallLoad = new NativeArray<float>(64, Allocator.Persistent);
             m_StationData = GetComponentLookup<CargoTransportStation>(true);
             m_OutsideData = GetComponentLookup<OutsideConnection>(true);
+            m_StorageData = GetComponentLookup<StorageCompany>(true);
             m_SeenExports = new NativeParallelHashMap<Entity, float>(4096, Allocator.Persistent);
             m_SeenTransfers = new NativeParallelHashMap<Entity, float>(1024, Allocator.Persistent);
             m_Counts = new NativeParallelHashMap<Entity, Choices>(64, Allocator.Persistent);
@@ -456,6 +474,7 @@ namespace LiveTrafficRouting
             CargoSharingSystem.CopyPricing(m_Penalties, m_UsualLoad, m_SmallLoad);
             m_StationData.Update(this);
             m_OutsideData.Update(this);
+            m_StorageData.Update(this);
             uint frame = m_SimulationSystem.frameIndex;
             JobHandle handle = new HoldCheckJob
             {
@@ -477,6 +496,8 @@ namespace LiveTrafficRouting
                 m_PathInfoType = m_PathInfoType,
                 m_ExporterType = m_ExporterType,
                 m_StationData = m_StationData,
+                m_OutsideData = m_OutsideData,
+                m_StorageData = m_StorageData,
                 m_TradeCosts = m_TradeCostData,
                 m_ResourcesData = m_ResourcesData,
                 m_UpgradeData = m_UpgradeData,
@@ -523,6 +544,8 @@ namespace LiveTrafficRouting
                     a.m_PricedN += b.m_PricedN; a.m_PricedMeantSum += b.m_PricedMeantSum; a.m_PricedTermSum += b.m_PricedTermSum;
                     a.m_PricedUnderHalf += b.m_PricedUnderHalf; a.m_PricedFarOver += b.m_PricedFarOver;
                     a.m_SlipWiped += b.m_SlipWiped; a.m_SlipUnseen += b.m_SlipUnseen; a.m_SlipOther += b.m_SlipOther;
+                    a.m_ElseOutside += b.m_ElseOutside; a.m_ElseWarehouse += b.m_ElseWarehouse; a.m_ElseOther += b.m_ElseOther;
+                    a.m_ElseOutsideKm += b.m_ElseOutsideKm; a.m_ElseWarehouseKm += b.m_ElseWarehouseKm;
                     a.m_HoldChecks += b.m_HoldChecks; a.m_HoldOk += b.m_HoldOk;
                     a.m_TransfersOut += b.m_TransfersOut; a.m_TransferOutCost += b.m_TransferOutCost; a.m_TransferOutKm += b.m_TransferOutKm;
                     a.m_TransfersOutRoadOnly += b.m_TransfersOutRoadOnly; a.m_TransfersOutFailed += b.m_TransfersOutFailed;

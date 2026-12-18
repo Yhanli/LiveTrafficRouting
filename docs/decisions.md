@@ -1059,6 +1059,43 @@ installed here. One snapshot; a save does not show whether sharing was on or the
 - Still open: the two busiest stations swing (Briar Rose 0 to 99 new exports an hour), as they did before. The cap acts as an
   on/off switch; a lower cap or slower changes may smooth it. One run per version, so small differences are noise.
 
+**szczky's city on 1.4.0 (forum, cargo.csv sent 2026-12-18; run 20261217-162208, 19 game hours, 18-19 stations).**
+Compared with their last 1.3 run (20261215-214657), same hours of day, first 2 hours skipped. Caveats: one run each,
+3 game days later, and they added a cargo harbour (-5038) during the 1.4 run.
+- The fix holds: `SharingHeldPct` 99.8-100 in every row, `SlipWiped`/`SlipUnseen` 0.
+- Queues near stations about halved, within 3-4 hours of loading: waiting on the last 2 km 889 -> 489, at the gate
+  462 -> 186, other vehicles stuck behind station queues 593 -> 384, trucks heading to stations 2147 -> 1749.
+- But stations took in a quarter fewer trucks: arrivals 833 -> 627 per hour, new exports to stations 582 -> 429. Where
+  those exports went is not in cargo.csv (only in the log's "Cargo hour" line: "elsewhere" count and km). Export trips
+  that did reach a station took about as long (120-160 min). 13 of 19 stations sat at the cap on average (was 11).
+- **Flaw found: a station can stay at the cap for good.** Train station 1 (-2189, their busiest before) had spill 100%
+  and cost 150 in every hour: about 30 other vehicles stood stopped on the lanes where its trucks wait (rule: 10 or more
+  = spill). Its export trucks fell 180 -> ~10 and arrivals 119 -> ~30 an hour, while 40-55 buying trucks (not steered
+  by price) kept coming. Its learned intake then fell 110 -> 30 per hour, because intake is learned from arrivals in
+  any hour with 3+ trucks waiting, and those were buying trucks: fewer arrivals read as a smaller gate, which keeps the
+  wait (and the cost) high. Our own city never showed it (others blocked 1-6, no station at spill all run).
+- Ideas, not built: count "others blocked" only while the station's own steerable queue (export / transfer trucks) is
+  long enough to cause it; learn intake only from hours when export trucks waited, or never let it fall below a recent
+  peak; let the cost ease off after a few hours at the cap with no export trucks coming, to test whether the jam is the
+  station's. Ask the player for Logs/LiveTrafficRouting.log to see where the missing quarter of exports went.
+- **Built for 1.4.1 (2026-12-18, user: "Build the fix"):** the jam rule counts only trucks the cost can steer (exports,
+  transfers in): 5+ of them on a highway lane, or 3+ not moved for 30 min, or other stopped vehicles >= 10 while 5+
+  steerable trucks wait and they are at least a quarter as many as those vehicles. The learned intake falls at most 10%
+  per game hour. Desk check on the hourly csv (export trucks only, so slightly stricter than the code): szczky 1.3 run
+  334 -> 310 station-hours at the cap (real queues kept), 1.4 run 270 -> 222, train station 1 released after hour 9
+  when its export trucks had left; our city 23 -> 16 (two small stations whose stopped vehicles came with 1 export truck).
+  Measured in cargo.csv: `SharingSteerableWaitingAvg`, `SharingSpillOldRulePct`, and the city's exports by destination
+  (`City*` columns: map edge / warehouse / other, km). Not yet tested in game. The log was probably gone (user), so the
+  next csv from the player has to answer where skipped exports go.
+- **1.4.1 test on our city (run 20261218-220331, 24 game hours, same save and settings as 1.4.0 run 20261217-081545):**
+  no errors. Per game hour (first 2 skipped) vs 1.4.0: trucks heading to stations 817 -> 821, access queue 25 -> 28,
+  others blocked 10.9 -> 11.6, arrivals 249 -> 256, exports choosing stations 148 -> 153: the same within noise, as
+  expected (our city never had the lock-out). Jam rule new vs old per station (share of samples at the cap): -3959
+  48% vs 55% (8 export trucks waiting on average, kept), airport -3410 41% vs 42%, 384 6% vs 23% and 1946 5% vs 11%
+  (1-2 export trucks waiting: these were the false cases). Learned intake stayed steady (-3959 74 -> 67, no slide).
+  Where skipped exports go in our city: ~150 an hour, ~87% to warehouses at ~2 km, ~13% to the map edge at ~5 km,
+  ~0 other. The fix itself still needs szczky's city to confirm.
+
 ## Release 1.3.0 tested results (game 1.7.0f1, 2026-12-06)
 
 - Native 20261205-102420 / Eager + cargo 20261206-094609 / Balanced + cargo 20261206-171406 (defaults), 39 paired

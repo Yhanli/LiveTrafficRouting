@@ -19,7 +19,7 @@ In the base game, drivers only learn very slowly (over game days) which roads ar
 
 **Cargo stations**
 - **Keep cargo stations open** (1.3, on by default): the game stops sending exports to a cargo station while 10 or more of its own truck trips are waiting, and big storage transfers can keep a station closed for good, so all export trucks crowd into the few stations left. The mod keeps each station's waiting trips under that limit.
-- **Share trucks between cargo stations** (1.3, improved in 1.4, on by default): a soft booking system. The mod estimates how long a truck sent now would wait at each station and adds that wait to the station's cost, so factories pick the station with the shortest drive plus wait instead of the nearest one. A station whose queue blocks other traffic gets the highest cost. It affects new export trips; trucks already on their way and trucks buying goods at a station are not redirected.
+- **Share trucks between cargo stations** (1.3, improved in 1.4 and 1.4.1, on by default): a soft booking system. The mod estimates how long a truck sent now would wait at each station and adds that wait to the station's cost, so factories pick the station with the shortest drive plus wait instead of the nearest one. A station whose own export trucks queue on a highway or block other traffic gets the highest cost (1.4.1: trucks coming to buy goods and ordinary traffic around the station no longer count, so a station is not locked out for good). It affects new export trips; trucks already on their way and trucks buying goods at a station are not redirected.
 
 **Settings**
 - **Presets** (1.0): Relaxed, Balanced and Eager (recommended, the default from 1.3). Picking one fills in the sliders; tweak any slider for your own mix.
@@ -64,11 +64,12 @@ Especially from big cities (250k+) and players using other traffic mods. Please 
 	<Screenshot Value="Properties/Screenshots/6-rerouting.jpg" />
 	<Tag Value="Code Mod" />
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/release-live-traffic-routing-drivers-route-around-traffic-jams-as-they-happen-like-a-navigation-app-with-live-traffic.1952413/" />
-	<ModVersion Value="1.4.0" />
+	<ModVersion Value="1.4.1" />
 	<GameVersion Value="1.7.*" />
 	<Dependency Id="" />
 	<RequiredDLC Value="" />
 	<ChangeLog>
+1.4.1: "Share trucks between cargo stations" no longer locks a station out for good. A station got the highest extra cost whenever other traffic stood still where its trucks queued, even when those were trucks coming to buy goods, which the cost can't redirect, or just ordinary traffic around it; export trucks then stayed away for the whole game. Now only export and transfer trucks count for that rule, and how fast a station takes in trucks is no longer learned down by a few slow hours. Reports: cargo.csv also shows where exports went when they skipped the cargo stations (the map edge, warehouses) and how often the old rule would have applied.
 1.4.0: "Share trucks between cargo stations" now really holds its extra cost on a busy station. The game removed it every time a company bought goods from that station, so trucks kept choosing it; the mod now puts it back right away. The cost also covers every product a station stores from the first minute, and near the maximum it is set for small loads, so those no longer get through for almost nothing. In the test city about a fifth to a third fewer trucks waited near cargo stations. Reports: cargo.csv shows how often the cost was in place and why any export slipped through; new warehouses.csv (trucks heading to and waiting at warehouses). New landing image and a cargo stations picture on the mod page.
 1.3.1: The "Run fingerprint ... differs from the previous run" message is now a log note instead of a warning, so it no longer shows up as an error in game. Nothing was wrong when it appeared.
 1.3.0: For game 1.7. Eager is now the default preset for new players (players who picked a preset keep it). Cargo stations: "Keep cargo stations open" (a station keeps its waiting truck trips under the game's limit for closing to exports) and "Share trucks between cargo stations" (factories pick the station with the shortest drive plus expected wait), both on by default. Statistics panel: drag it anywhere and pin it so Esc doesn't close it; cargo station report (cargo.csv) and trip diagnostics (diagnostics.csv, runs.csv) for your own analysis.

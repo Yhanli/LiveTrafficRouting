@@ -100,6 +100,16 @@ namespace LiveTrafficRouting
         // Spill needs several trucks (2026-12-05: one truck on a highway lane put Briar Rose at the cap 97% of the time).
         private const int kSpillOnHighway = 5;
         private const int kSpillLongStopped = 3;
+        /// <summary>Only trucks the extra cost can steer count for the jam rule: exports and transfers into the station.
+        /// Trucks coming to buy or to pick up goods don't pay it. Other vehicles stuck behind the queue count only while at
+        /// least this many steerable trucks wait to get in, and they are at least a quarter as many as those other
+        /// vehicles (szczky's city on 1.4.0, 2026-12-18: a train station stayed at the cap for 19 game hours with 3-10 export
+        /// trucks among 30-70 stopped vehicles, in ordinary traffic; its exports fell from ~180 on their way to ~10).</summary>
+        private const int kSpillSteerable = 5;
+        private const int kBlockedPerSteerable = 4;
+        /// <summary>The learned intake falls at most this share per game hour: a gridlock hour, or an hour in which the
+        /// cost sent exports elsewhere, does not make the gate look slow for good (same city: intake 110 -> 30 per hour).</summary>
+        private const float kIntakeMaxDropPerHour = 0.1f;
         private const uint kLongStopFrames = 262144 / 48;   // 30 game minutes
         /// <summary>Share of the way the cost moves to its target at each check: gradual up and down, no rush.</summary>
         private const float kSmoothing = 0.3f;
@@ -539,9 +549,11 @@ namespace LiveTrafficRouting
             public float ExpectedWaitMinutes;
             public int Heading, HeadingExport, AtGate;
             public float ExtraCost;
-            // Now: what the queue costs others (prove-it rule: any of these puts the station at the cap).
+            // Now: what the queue costs others (prove-it rule: any of these puts the station at the cap). All kinds of trucks
+            // for the report; the rule uses the steerable ones (exports, transfers in).
             public int OnHighway, LongStopped, Blocked;
-            public bool Spill;
+            public int SteerAtGate, SteerOnHighway, SteerLongStopped;
+            public bool Spill, SpillOldRule;
             // Last hourly check of what an exporter's route search really sees (game's station term for a usual load).
             public float TermAvg = -1, TermMin = -1;
             public float TermSmallLoad = -1;
@@ -982,8 +994,10 @@ namespace LiveTrafficRouting
                 bool busy = m.Samples > 0 && m.GateSum / m.Samples >= kBusyGate;
                 if (busy)
                 {
-                    // Arrivals while trucks waited at the gate = what it takes in.
-                    m.IntakePerHour = m.IntakeLearned ? 0.7f * m.IntakePerHour + 0.3f * perHour : perHour;
+                    // Arrivals while trucks waited at the gate = what it takes in. It may fall only slowly: trucks can wait
+                    // because of ordinary traffic around the station, or few came because the cost sent them elsewhere.
+                    float learned = m.IntakeLearned ? 0.7f * m.IntakePerHour + 0.3f * perHour : perHour;
+                    m.IntakePerHour = m.IntakeLearned ? Math.Max(learned, (1f - kIntakeMaxDropPerHour) * m.IntakePerHour) : learned;
                     m.IntakeLearned = true;
                 }
                 else if (perHour > m.IntakePerHour)
@@ -1091,13 +1105,15 @@ namespace LiveTrafficRouting
         /// <summary>Main thread, for the cargo report: what the station's queue costs others now and the last hourly
         /// check of the station term the export search sees.</summary>
         internal static bool TryGetPressure(Entity station, out int onHighway, out int blocked, out int longStopped, out bool spill,
-            out float termAvg, out float termMin, out float termSmallLoad, out int goodsCovered, out int goodsReached)
+            out float termAvg, out float termMin, out float termSmallLoad, out int goodsCovered, out int goodsReached,
+            out int steerWaiting, out bool spillOldRule)
         {
-            onHighway = blocked = longStopped = goodsCovered = goodsReached = -1;
-            spill = false;
+            onHighway = blocked = longStopped = goodsCovered = goodsReached = steerWaiting = -1;
+            spill = spillOldRule = false;
             termAvg = termMin = termSmallLoad = -1f;
             if (s_Instance == null || !s_Instance.m_WasOn || !s_Instance.m_Models.TryGetValue(station, out StationModel m)) return false;
             onHighway = m.OnHighway; blocked = m.Blocked; longStopped = m.LongStopped; spill = m.Spill;
+            steerWaiting = m.SteerAtGate; spillOldRule = m.SpillOldRule;
             termAvg = m.TermAvg; termMin = m.TermMin; termSmallLoad = m.TermSmallLoad; goodsCovered = m.GoodsCovered; goodsReached = m.GoodsReached;
             return true;
         }
@@ -1112,6 +1128,7 @@ namespace LiveTrafficRouting
             foreach (StationModel m in m_Models.Values)
             {
                 m.Heading = 0; m.HeadingExport = 0; m.AtGate = 0; m.OnHighway = 0; m.LongStopped = 0; m.Blocked = 0;
+                m.SteerAtGate = 0; m.SteerOnHighway = 0; m.SteerLongStopped = 0;
                 m.HeadingTransferIn = 0; m.HeadingPickup = 0; m.HeadingBuying = 0; m.HeadingOther = 0;
             }
             for (int i = 0; i < m_Arrivals.Length; i++)
@@ -1127,6 +1144,12 @@ namespace LiveTrafficRouting
                 if (a.m_AtGate) m.AtGate++;
                 if (a.m_OnHighway) m.OnHighway++;
                 if (a.m_LongStopped) m.LongStopped++;
+                if (a.m_Kind <= 1)
+                {
+                    if (a.m_AtGate) m.SteerAtGate++;
+                    if (a.m_OnHighway) m.SteerOnHighway++;
+                    if (a.m_LongStopped) m.SteerLongStopped++;
+                }
                 if (!slots.TryGetValue(a.m_Station, out float[] s)) slots[a.m_Station] = s = new float[kSlots];
                 s[Math.Min(kSlots - 1, (int)(a.m_Minutes / kSlotMinutes))] += 1f;
             }
@@ -1164,14 +1187,16 @@ namespace LiveTrafficRouting
                 // Stations only, while at least two take exports. Warehouses are measured, never priced.
                 bool counts = !s.m_Warehouse && m_Price && active >= 2 && s.m_OpenByGame && m.HeadingExport >= kActiveHeadingMin;
                 bool spillBefore = m.Spill;
-                m.Spill = m.OnHighway >= kSpillOnHighway || m.Blocked >= kBlockedOthers || m.LongStopped >= kSpillLongStopped;
+                m.SpillOldRule = m.OnHighway >= kSpillOnHighway || m.Blocked >= kBlockedOthers || m.LongStopped >= kSpillLongStopped;
+                m.Spill = m.SteerOnHighway >= kSpillOnHighway || m.SteerLongStopped >= kSpillLongStopped ||
+                          (m.Blocked >= kBlockedOthers && m.SteerAtGate >= kSpillSteerable && m.SteerAtGate * kBlockedPerSteerable >= m.Blocked);
                 float target = !counts ? 0f : m.Spill ? kMaxExtraCost : Math.Min(kMaxExtraCost, kCostPerWaitMinute * m.ExpectedWaitMinutes);
                 if (counts && m.Spill && !spillBefore)
                 {
                     Logger.Info(string.Format(CultureInfo.InvariantCulture,
-                        "Cargo sharing: {0}'s queue blocks others: {1} waiting trucks on a highway, {2} other vehicles stopped on their lanes, " +
-                        "{3} trucks not moved for 30+ min; extra cost goes to the cap ({4:0}).",
-                        Describe(s.m_Station), m.OnHighway, m.Blocked, m.LongStopped, kMaxExtraCost));
+                        "Cargo sharing: {0}'s queue blocks others: {1} export/transfer trucks waiting to get in ({2} on a highway, {3} not moved " +
+                        "for 30+ min; all trucks: {4} waiting, {5} on a highway), {6} other vehicles stopped on their lanes; extra cost goes to the cap ({7:0}).",
+                        Describe(s.m_Station), m.SteerAtGate, m.SteerOnHighway, m.SteerLongStopped, m.AtGate, m.OnHighway, m.Blocked, kMaxExtraCost));
                 }
                 float before = m_Share.TryGetValue(s.m_Station, out (float penalty, Resource stored) had) ? had.penalty : 0f;
                 float now = before + kSmoothing * (target - before);

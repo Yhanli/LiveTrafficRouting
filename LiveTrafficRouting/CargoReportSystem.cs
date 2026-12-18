@@ -597,8 +597,8 @@ namespace LiveTrafficRouting
             public int WaitSamples;
             public float Intake = -1, MinutesPerKm = -1;   // sharing's learned values (last sample)
             // Sharing (2026-12-05): what the queue costs others, summed over samples, and the last lever check.
-            public double OnHighwaySum, BlockedSum, LongStoppedSum;
-            public int SpillSamples, PressureSamples;
+            public double OnHighwaySum, BlockedSum, LongStoppedSum, SteerWaitingSum;
+            public int SpillSamples, PressureSamples, SpillOldRuleSamples;
             public float TermAvg = -1, TermMin = -1, TermSmall = -1;
             public int GoodsCovered = -1, GoodsReached = -1;
         }
@@ -963,8 +963,11 @@ namespace LiveTrafficRouting
                     h.MinutesPerKm = perKm;
                 }
                 if (CargoSharingSystem.TryGetPressure(s.m_Station, out int onHighway, out int blocked, out int longStopped, out bool spill,
-                        out float termAvg, out float termMin, out float termSmall, out int covered, out int reached))
+                        out float termAvg, out float termMin, out float termSmall, out int covered, out int reached,
+                        out int steerWaiting, out bool spillOldRule))
                 {
+                    h.SteerWaitingSum += steerWaiting;
+                    if (spillOldRule) h.SpillOldRuleSamples++;
                     h.OnHighwaySum += onHighway;
                     h.BlockedSum += blocked;
                     h.LongStoppedSum += longStopped;
@@ -1070,7 +1073,14 @@ namespace LiveTrafficRouting
             "SharingTermSmallLoad,ChoiceLoadAvg,ChoiceTermAvg,PricedChoices,PricedMeantAvg,PricedPaidAvg,PricedUnderHalfPct,PricedFarOverPct," +
             // sharing: how often the extra cost was really in place (all stored goods, every frame with exports waiting),
             // and why the exports that paid under half got through: cost moved by the game, good not seen yet, other
-            "SharingHeldPct,SlipWiped,SlipUnseen,SlipOther";
+            "SharingHeldPct,SlipWiped,SlipUnseen,SlipOther," +
+            // sharing (2026-12-18): export/transfer trucks waiting to get in (the only ones the jam rule counts), and how
+            // often the jam rule before 1.4.1 (all trucks) would have put the station at the cap
+            "SharingSteerableWaitingAvg,SharingSpillOldRulePct," +
+            // the whole city this hour (same on every row): exports that chose a cargo station / somewhere else / failed,
+            // where the others went (outside connection at the map edge, warehouse, other) with their km, and their load
+            "CityExportsToStations,CityExportsElsewhere,CityExportsFailed,CityElsewhereOutside,CityElsewhereOutsideKm," +
+            "CityElsewhereWarehouse,CityElsewhereWarehouseKm,CityElsewhereOther,CityElsewhereLoadAvg";
 
         private void FinishHour()
         {
@@ -1084,6 +1094,8 @@ namespace LiveTrafficRouting
             string city = TrafficReportStore.CurrentCity ?? "";
             var lines = new List<string>();
             var log = new List<string>();
+            CargoChoiceSystem.Choices cityElse = Choice(Entity.Null);
+            int cityToStations = m_HourChoices.Where(kv => kv.Key != Entity.Null).Sum(kv => kv.Value.m_Exports);
             foreach (KeyValuePair<Entity, StationHour> p in rows.OrderByDescending(p => p.Value.Sum.m_Incoming))
             {
                 StationHour h = p.Value;
@@ -1173,6 +1185,12 @@ namespace LiveTrafficRouting
                     F(ch.m_PricedN > 0 ? 100.0 * ch.m_PricedUnderHalf / ch.m_PricedN : -1, 0),
                     F(ch.m_PricedN > 0 ? 100.0 * ch.m_PricedFarOver / ch.m_PricedN : -1, 0),
                     F(ch.m_HoldChecks > 0 ? 100.0 * ch.m_HoldOk / ch.m_HoldChecks : -1, 1), F(ch.m_SlipWiped), F(ch.m_SlipUnseen), F(ch.m_SlipOther),
+                    F(h.PressureSamples > 0 ? h.SteerWaitingSum / h.PressureSamples : -1, 1),
+                    F(h.PressureSamples > 0 ? 100.0 * h.SpillOldRuleSamples / h.PressureSamples : -1, 0),
+                    F(cityToStations), F(cityElse.m_Exports), F(cityElse.m_ExportsFailed),
+                    F(cityElse.m_ElseOutside), F(cityElse.m_ElseOutside > 0 ? cityElse.m_ElseOutsideKm / cityElse.m_ElseOutside : -1, 1),
+                    F(cityElse.m_ElseWarehouse), F(cityElse.m_ElseWarehouse > 0 ? cityElse.m_ElseWarehouseKm / cityElse.m_ElseWarehouse : -1, 1),
+                    F(cityElse.m_ElseOther), F(cityElse.m_Exports > 0 ? cityElse.m_ExportLoad / cityElse.m_Exports : -1, 0),
                 }));
 
                 if (!Logger.DetailOn) continue;
@@ -1221,7 +1239,7 @@ namespace LiveTrafficRouting
             int nearest = rows.Sum(p => p.Value.Sum.m_NewExportsNearest);
             Logger.Info(string.Format(CultureInfo.InvariantCulture,
                 "Cargo hour {0}: {1} stations, {2:0.0} trucks heading to them on average; busiest {3} [{5}] takes {4:0}%; " +
-                "{6} closed to exports most of the hour; export choices: {7} to cargo stations, {8} elsewhere (load {14}, {15} km), {9} failed " +
+                "{6} closed to exports most of the hour; export choices: {7} to cargo stations, {8} elsewhere (load {14}, {15} km; map edge {16} at {17} km, warehouses {18} at {19} km, other {20}), {9} failed " +
                 "(no route between existing places {11}, no start {12}, no destination {13}); " +
                 "new exports that picked the nearest open station {10}.",
                 game, rows.Count, allIncoming / n, Name(top.Key), topShare, Id(top.Key),
@@ -1230,7 +1248,10 @@ namespace LiveTrafficRouting
                 compared > 0 ? F(100.0 * nearest / compared, 0) + "% of " + compared : "n/a",
                 cityChoices.m_FailedNoRoute, cityChoices.m_FailedNoStart, cityChoices.m_FailedNoEnd,
                 Opt(cityChoices.m_Exports > 0 ? cityChoices.m_ExportLoad / cityChoices.m_Exports : -1, 0),
-                Opt(cityChoices.m_Exports > 0 ? cityChoices.m_ExportKm / cityChoices.m_Exports : -1, 1)));
+                Opt(cityChoices.m_Exports > 0 ? cityChoices.m_ExportKm / cityChoices.m_Exports : -1, 1),
+                cityChoices.m_ElseOutside, Opt(cityChoices.m_ElseOutside > 0 ? cityChoices.m_ElseOutsideKm / cityChoices.m_ElseOutside : -1, 1),
+                cityChoices.m_ElseWarehouse, Opt(cityChoices.m_ElseWarehouse > 0 ? cityChoices.m_ElseWarehouseKm / cityChoices.m_ElseWarehouse : -1, 1),
+                cityChoices.m_ElseOther));
             foreach (string line in log) Logger.Info("  Cargo: " + line);
 
             // Where the storage transfers go: the busiest routes between a cargo station and another storage.

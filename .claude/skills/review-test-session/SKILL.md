@@ -81,6 +81,13 @@ loads slip through); `PricedFarOverPct` and the "elsewhere" count in the "Cargo 
 Is the extra cost really in place (2026-12-17+): `SharingHeldPct` (all goods, so use this one). `Priced*` and `Slip*` only
 cover exports that chose the station; those that pay mostly go elsewhere, so a low `PricedPaidAvg` alone proves nothing.
 
+Jam rule and where skipped exports go (1.4.1+): `SharingSteerableWaitingAvg` = export/transfer trucks waiting to get in (the
+only ones the jam rule counts); `SharingSpillPct` vs `SharingSpillOldRulePct` shows what the change did per station. The
+`City*` columns are the whole city's exports this hour (same on every row of that hour: read one row per hour):
+to stations / elsewhere / failed, and elsewhere split into `CityElsewhereOutside` (map edge) and `CityElsewhereWarehouse`
+with their km. Before 1.4.1 this was only in the log's "Cargo hour" line. A station stuck at the cap for many hours with
+few export trucks on their way and falling `SharingIntakePerHour` is the 1.4.0 lock-out (szczky, 2026-12-18).
+
 Station queue price (2026-12-05 to 12-06, removed: it lowered intake; old runs only): `Lot*` columns (`LotLanes`, `LotMeters`, `LotPricedPct`, `LotPressureAvg`,
 `LotMaxExtraCostAvg`, `LotEntries`, `LotAllLanes`). Since 2026-12-06 only the first 200 m after each entry from a public
 road are priced (`LotLanes`/`LotMeters` = priced lanes); `LotMaxExtraCostAvg` is what an arriving truck sees; a few
